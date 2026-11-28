@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { loadAgentMode, loadAiLimits } from "@/lib/ai/config";
+import { loadAgentMode, loadAiLimits, loadMultiLimits } from "@/lib/ai/config";
+
+describe("loadMultiLimits", () => {
+  it("wartości domyślne: 3 równolegle, 4 propozycje", () => {
+    expect(loadMultiLimits({})).toEqual({ maxParallel: 3, maxProposalsPerAgent: 4 });
+    expect(loadMultiLimits({ MULTI_MAX_PARALLEL: "", MULTI_AGENT_MAX_PROPOSALS: "" })).toEqual({ maxParallel: 3, maxProposalsPerAgent: 4 });
+  });
+
+  it("nadpisuje wartości z env w dozwolonych granicach", () => {
+    expect(loadMultiLimits({ MULTI_MAX_PARALLEL: "9", MULTI_AGENT_MAX_PROPOSALS: "2" })).toEqual({ maxParallel: 9, maxProposalsPerAgent: 2 });
+  });
+
+  it("odrzuca wartości poza granicami (propozycje najwyżej 4, równolegle 1 do 9)", () => {
+    expect(() => loadMultiLimits({ MULTI_AGENT_MAX_PROPOSALS: "5" })).toThrow("trybu multi");
+    expect(() => loadMultiLimits({ MULTI_MAX_PARALLEL: "0" })).toThrow("trybu multi");
+    expect(() => loadMultiLimits({ MULTI_MAX_PARALLEL: "10" })).toThrow("trybu multi");
+  });
+});
 
 describe("loadAgentMode", () => {
   it("domyślnie single (brak i pusta wartość)", () => {
