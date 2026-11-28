@@ -330,6 +330,36 @@ Procedura (obie oceny):
 - **Definicja miary:** średnia arytmetyczna kompletności M8 (wzór z sekcji 5) po przebiegach BUILD, każdy przebieg z równą wagą: po 10 przebiegów na kombinację (faza A: serie `P10G-M38-L-8K` i `P10G-M36-L-8K`, po 4; faza B: `P10G-M38-L-16K` i `P10G-M36-L-8K-B`, po 6). Podstawą jest **oryginalna ocena automatyczna** (bez wersji „v2”). Wrażliwość (oceny ręczne w przebiegach kontrolnych, poprawki reguł z rozbieżności) podajemy obok, jako kontrolę, ale nie zmienia ona wyniku reguły. Wierność podajemy obok, nie wchodzi do reguły.
 - Wynik reguły i uzasadnienie do pracy: niżej, po ocenie M8 fazy B.
 
+**Wynik fazy B: bramki i zestawienie faz A i B (BUILD, 3.8 low i 3.6 low).** Wszystkie przebiegi `OK` w fazie B, bez ucięć i bez błędów dostawcy, sędzia 18/18 ocen w obu seriach (0 nieudanych wywołań). Koszt i czas obejmują wszystkie wywołania projektu (z sędzią); „wyjście” to największe `outputTokens` jednego wywołania czatu.
+
+| Seria | Przebiegi BUILD | `ALL_BLOCKS` 9/9 | Tury: średnia (zakres) | Koszt na przebieg: średnia (maks.) USD | Czas modelu: średnia (maks.) min | Największe wyjście (% limitu) | Myślenie w wyjściu czatu |
+|---|---|---|---|---|---|---|---|
+| `P10G-M38-L-8K` (A, 8000) | 4 (3 × `INVALID` z powodu sędziego) | 4/4 | 6,8 (6 do 9) | 0,102 (0,125) | 1,8 (2,4) | 4396 (55,0%) | 76,5% |
+| `P10G-M38-L-16K` (B, 16000) | 6 | 6/6 | 7,0 (6 do 9) | 0,105 (0,134) | 1,7 (2,0) | 4322 (27,0%) | 75,3% |
+| `P10G-M36-L-8K` (A, 8000) | 4 | 4/4 | 8,5 (6 do 10) | 0,100 (0,116) | 0,9 (0,9) | 1393 (17,4%) | 52,4% |
+| `P10G-M36-L-8K-B` (B, 8000) | 6 | 6/6 | 8,2 (6 do 10) | 0,104 (0,122) | 0,9 (1,2) | 937 (11,7%) | 52,4% |
+
+Bramki 1 do 4 przechodzą w obu seriach fazy B (próg bramki 3: co najmniej 5 z 6; bramka 1 przy 16000: wyjście ≤ 8000, jest 4322). Szczyt wyjścia 3.8 `low` nie zależy od limitu (ok. 4,3 do 4,4 tys. tokenów w obu fazach), więc przy 8000 bramka 1 nie przechodzi, a przy 16000 ma dwukrotny zapas. Udział myślenia zmienia się między przebiegami (od 0% do 85% wyjścia czatu przy `low`), więc `low` nie gwarantuje niskiego myślenia na 3.8.
+
+**Wynik reguły rozstrzygnięcia (M8, ocena automatyczna oryginalna; faza B: `eval-wyniki/pilot-10g-m8-faza-b-auto.csv`, fakty: `…-auto-fakty.csv`; po 10 przebiegów na kombinację, równe wagi).**
+
+| Miara | `gemini-3.8-flash` low | `gemini-3.6-flash` low | Różnica |
+|---|---|---|---|
+| Średnia kompletność M8, A i B razem (reguła) | **0,937** | **0,882** | **+5,51 pp** (próg 2,72) |
+| Faza A (4 przebiegi) / faza B (6) | 0,952 / 0,927 | 0,887 / 0,878 | |
+| `BUILD-01` (5 przebiegów) | 0,947 | 0,963 | −1,6 pp |
+| `BUILD-03` (5 przebiegów) | 0,926 | 0,800 | +12,6 pp |
+| Wierność (wymyślone = 0 we wszystkich) | 1,000 | 1,000 | 0 |
+
+**Wynik: różnica 5,51 pp przekracza próg 2,72 pp, więc wybieramy `gemini-3.8-flash` z `--reasoning low`, limity 16000/16000.** Wrażliwość (reguła się nie zmienia): z ocenami ręcznymi w dwóch przebiegach kontrolnych tych kombinacji +4,86 pp; z korektą oceny faktu 6 w fazie A dla 3.6 (w fazie A oceniony surowiej niż w fazie B, po rozbieżności z kontrolą) +5,08 pp; z poprawkami reguł z rozbieżności kontrolnych we wszystkich 20 przebiegach (post hoc) +4,43 pp; bez trzech przebiegów 3.8 w trybie ok. 20 wpisów +4,36 pp; bez najsłabszego przebiegu 3.6 (0,696) +3,45 pp.
+
+**Uzasadnienie do pracy.**
+- Obie kombinacje (3.8 i 3.6 z `low`) spełniają bramki operacyjne, a koszt jest praktycznie równy (ok. 0,10 USD na przebieg BUILD z sędzią), więc o wyborze rozstrzygnęła kompletność faktów M8. Reguła i próg zostały zapisane przed oceną fazy B (commit z 2026-11-28, 19:56).
+- Przewaga 3.8 pochodzi z `BUILD-03` (opis z wieloma aspektami: dwa segmenty klientów, trzy elementy propozycji wartości, trzy działania). W `BUILD-01` modele są porównywalne (3.6 nieznacznie wyżej, −1,6 pp). W `BUILD-03` 3.8 w trybie ok. 20 wpisów daje 0,964, w trybie 9 wpisów 0,870, a 3.6 (zawsze 9 do 11 wpisów) 0,800, z gorszym ogonem (0,696 i 0,804). Przewaga jest więc częściowo związana z dwumodalnością 3.8 (obserwacja niżej), ale utrzymuje się także w trybie 9 wpisów (+7 pp).
+- Koszt wyboru: 3.8 `low` jest wolniejszy (średnio 1,7 min modelu na przebieg wobec 0,9 min) i ma większy udział myślenia (75% wobec 52% wyjścia), przy zbliżonej liczbie tur (7,0 wobec 8,2). Mieści się z zapasem w bramkach (czas ≤ 15 min, koszt ≤ 0,35 USD).
+- Ograniczenia: ocena automatyczna jednego oceniającego (model), bez ślepej próby; zgodność z oceną ręczną na 4 przebiegach 94,0% (κ = 0,664) przy systematycznie surowszej ocenie automatycznej; próg 2,72 pp pochodzi z 4 przebiegów kontrolnych; po 10 przebiegów na kombinację i 5 na przypadek (bez testów statystycznych); korekta oceny faktu 6 dla fazy A wpływa o ok. 0,4 pp; faza A obejmuje przebiegi z błędem sędziego (generator OK). W serii właściwej M8 jest ręczna i ślepa.
+- **Konfiguracja do serii właściwej (drugi model generujący): `gemini-3.8-flash`, `--reasoning low` (`LLM_REASONING=low`), `--max-wyjscia 16000 --max-wyjscia-dlugie 16000`, `chat-v6`, `MAX_STEPS = 3`, sędzia `claude-haiku-5-5` (`judge-v1`), protokół kontynuacji BUILD bez zmian.** Konfiguracja `gemini-3.5-flash-lite` (limity i myślenie domyślne) wynika z fazy A (`P10G-L35-D-8K`) i jest do potwierdzenia osobno.
+
 ## 7. Zmiany w kodzie
 1. `LLM_REASONING` (config), przekazanie `reasoning` do `streamText` i `generateText` **tylko dla modelu `chat`** (sędzia bez zmian), argument skryptu `--reasoning`, zapis w `EvalRun.reasoning` (nowa kolumna `String?`, `NULL` = domyślne myślenie). Bez ustawienia opcje wywołań są identyczne jak dziś (brak pola `reasoning`); testy to pilnują. Gałąź `feat/reasoning-w-skrypcie`, migracja po zgodzie na diff schematu.
 2. Poza tym bez zmian: nie zmieniamy promptów, narzędzi, schematów ani `chat-v6` w pilocie.
