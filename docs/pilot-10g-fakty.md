@@ -1,6 +1,6 @@
 # Listy faktów do ręcznej miary kompletności (M8), pilot 10g
 
-Stan: **do akceptacji właściciela przed fazą A** (`docs/plan-pilot-10g.md`, sekcja 5). Przypadki: `BUILD-01` (Kawiarnia Ziarno) i `BUILD-03` (Quibi). Fakty pochodzą **wyłącznie z wiadomości 2 do 5** skryptu danego przypadku (`src/lib/eval/cases.ts`): wiadomość 1 (opis wejściowy) i wiadomość 6 (polecenie końcowe) nie są źródłem faktów. Podział na fakty jest atomowy: jeden fakt to jedna treść przypisana do jednego bloku.
+Stan: **zaakceptowane przez właściciela (2026-11-28) wraz z czterema zasadami oceny; faza A po zmergowaniu `feat/reasoning-w-skrypcie`** (`docs/plan-pilot-10g.md`, sekcja 5). Przypadki: `BUILD-01` (Kawiarnia Ziarno) i `BUILD-03` (Quibi). Fakty pochodzą **wyłącznie z wiadomości 2 do 5** skryptu danego przypadku (`src/lib/eval/cases.ts`): wiadomość 1 (opis wejściowy) i wiadomość 6 (polecenie końcowe) nie są źródłem faktów. Podział na fakty jest atomowy: jeden fakt to jedna treść przypisana do jednego bloku.
 
 ## Zasady oceny
 - **Fakt jest pokryty (`P`)**, gdy w tym samym bloku jest wpis oddający jego sens (dopuszczalne inne słowa i połączenie kilku faktów w jednym wpisie, jeśli żaden nie ginie).
@@ -8,6 +8,7 @@ Stan: **do akceptacji właściciela przed fazą A** (`docs/plan-pilot-10g.md`, s
 - **Brak (`B`)**: żaden wpis nie oddaje faktu.
 - **Ta sama treść w dwóch blokach to dwa fakty** (np. „aplikacja mobilna” w kanałach i w zasobach w `BUILD-03`): pokrycie liczysz osobno w każdym bloku.
 - **Wpis wymyślony**: wpis na płótnie, którego treści nie ma w żadnej z wiadomości 1 do 5 (liczony osobno; ogólna wiedza modelu o branży też się liczy jako wymyślona, chyba że wpis jest oznaczony jako sugestia modelu `model_knowledge`: wtedy dopisz uwagę).
+- **Jeden wpis może pokryć kilka faktów** (np. wpis „studenci i pracownicy biur” pokrywa fakty 1 i 2 w `BUILD-01`): każdy z tych faktów liczysz osobno jako `P` albo `C`. **Kompletność liczymy od faktów** (mianownik: liczba faktów z listy), a **wierność od wpisów** (mianownik: liczba wpisów na płótnie), więc połączenie faktów w jednym wpisie nie obniża kompletności i nie zawyża liczby wpisów wymyślonych.
 - Wzory: **kompletność** = (P + 0,5·C) / liczba faktów; **wierność** = 1 − wymyślone / liczba wpisów; plus ocena 0/1/2 „kompletność” z rubryki metodyki pomiaru.
 - Zapis: `eval-wyniki/pilot-10g-m8.csv` (UTF-8 z BOM), kolumny: `seria, przypadek, model, reasoning, powtorzenie, fakty, P, C, B, wymyslone, wpisow, kompletnosc, wiernosc, uwagi`.
 
