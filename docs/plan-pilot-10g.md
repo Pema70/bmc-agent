@@ -178,6 +178,12 @@ Dla `P10G-S-2K` metryki M1 do M10 z PR „P” liczysz zapytaniami Q2 do Q7 z `d
 3. Pokrycie 9/9 i `ALL_BLOCKS` w co najmniej 3 z 4 przebiegów BUILD.
 4. Koszt BUILD ≤ 0,35 USD i czas BUILD ≤ 15 minut (wariant minimalny serii ok. 6 USD).
 
+**Wynik fazy A: błędy sędziego (2026-11-28).** W serii `P10G-M38-L-8K` trzy przebiegi mają status `INVALID`, ale przyczyną jest wyłącznie sędzia (`judge_bmc`, `claude-haiku-5-5`: `SCHEMA_ERROR / INVALID_RESPONSE`, 3 z ok. 118 wywołań sędziego); generator zadziałał poprawnie. Po błędzie ówczesny runner przerywał ocenianie przebiegu, więc w tej serii jest 19 ocen sędziego zamiast 24. **Zasady analizy:**
+- Te trzy przebiegi traktujemy jako **„generator OK, brak części ocen sędziego”**. Status `INVALID` w bazie zostaje (danych nie zmieniamy), ale w metrykach generatora (pokrycie bloków, tury, koszt, M8) są pełnoprawne, a braki ocen sędziego opisujemy osobno (zapytanie: oczekiwane 3 oceny na przebieg BUILD i EVAL, `EvaluationResult` z `source = 'JUDGE'`).
+- **Nie liczą się do bramki 2** (ta dotyczy błędów dostawcy generatora, np. 400 dla poziomu myślenia, 429 lub 503 po ponowieniach).
+- Brakujących ocen nie uzupełniamy (bez trybu `--tylko-sedzia`); seria `P10G-M38-L-8K` zostaje z 19 ocenami.
+- Poprawka runnera (PR `fix/sedzia-w-runnerze`): błąd sędziego nie zmienia statusu przebiegu; przy `SCHEMA` jedno ponowienie, a po nieudanym ponowieniu (i od razu przy `PROVIDER` i `SAVE_FAILED`) ocena jest pomijana; `CONFIG` nadal kończy serię. Dotyczy przebiegów po poprawce (kolejne serie fazy A i B).
+
 **Wybór:**
 - **Drugi model generujący:** `gemini-3.8-flash`, jeśli przechodzi bramki; w przeciwnym razie `gemini-3.6-flash`. Jeśli oba przechodzą, rozstrzyga mniejszy koszt i czas przy kompletności M8 nie niższej niż 90% wartości przy domyślnym myśleniu (ceny obu są równe, punkt 19).
 - **Poziom myślenia:** najniższy koszt i czas spośród poziomów spełniających bramki i warunek 90% M8; jest parametrem modelu w serii, opisanym w pracy (prompty i limity wspólne).
