@@ -41,7 +41,7 @@ Ogólne ustawienie `reasoning` AI SDK 7 działa dla `gemini-3.5-flash-lite`, `ge
 | `P10G-M38-L-8K` | `gemini-3.8-flash` | `low` | 8000/16000 |
 | `P10G-S-2K` | `gemini-3.5-flash-lite` | (brak) | 2000/12000 (CHAT-S1 do S5, 3 powtórzenia) |
 
-**Faza B (stabilność, po decyzji):** `BUILD-01`, `--powtorzenia 3`, dwie wybrane kombinacje (po jednej dla 3.6 i 3.8), serie `P10G-B-M36-<D|L>` i `P10G-B-M38-<D|L>`.
+**Faza B (stabilność; zmiana po fazie A):** `BUILD-01` i `BUILD-03`, `--powtorzenia 3` (6 przebiegów BUILD na serię), z `--sedzia`. Seria `P10G-M38-L-16K` (`gemini-3.8-flash`, `--reasoning low`, limity 16000/16000) i rezerwa `P10G-M36-L-8K-B` (`gemini-3.6-flash`, `--reasoning low`, 8000/16000). Polecenia i zapytania SQL: niżej.
 
 ### Polecenia fazy A (PowerShell; bezpieczniki obowiązkowe)
 Przed każdą serią tryb na sucho (to samo polecenie bez `--wykonaj`, `--max-koszt-usd` i `--max-tur`). Kod wyjścia: `$LASTEXITCODE` (0 = zakończono, 3 = bezpiecznik, 4 = błąd krytyczny).
@@ -73,6 +73,26 @@ npm run eval -- --serie P10G-S-2K --przypadki CHAT-S1,CHAT-S2,CHAT-S3,CHAT-S4,CH
 ```
 `--max-tur 60` mieści 4 przebiegi BUILD po najwyżej 14 tur (56). Bezpieczniki dotyczą jednego uruchomienia polecenia (przy kodzie 3 wznów to samo polecenie: ukończone przebiegi są pomijane, `STOPPED` wraca jako nowa próba).
 
+### Polecenia fazy B (PowerShell; bezpieczniki obowiązkowe)
+Decyzja po fazie A (sekcja 6): `gemini-3.8-flash`, `--reasoning low`, limit czatu 16000; seria `P10G-M36-L-8K-B` (3.6, `low`, 8000/16000) to rezerwa. Oba na `BUILD-01` i `BUILD-03`, `--powtorzenia 3` (6 przebiegów BUILD na serię), z `--sedzia`. Bezpieczniki: `--max-tur 90` mieści 6 przebiegów po najwyżej 14 tur (84); `--max-koszt-usd 2.20` to 6 × 0,35 (próg bramki 4) z marginesem, więc zatrzyma serię dopiero, gdy koszt przekroczy bramkę. Przed serią tryb na sucho (to samo bez `--wykonaj`, `--max-koszt-usd` i `--max-tur`). Stderr idzie do pliku w `eval-wyniki\` (folder w `.gitignore`), żeby zachować nowy log powodu błędu sędziego (`cmd /c`, bo przekierowanie stderr w PowerShell 5.1 opakowuje wiersze w komunikaty błędów); stdout zostaje w konsoli. Serie uruchamiamy po kolei. Przy kodzie 3 wznów to samo polecenie (ukończone przebiegi są pomijane, `STOPPED` wraca jako nowa próba).
+
+```powershell
+# Tryb na sucho (seria główna)
+npm run eval -- --serie P10G-M38-L-16K --przypadki BUILD-01,BUILD-03 --modele gemini-3.8-flash --reasoning low --powtorzenia 3 --sedzia --max-wyjscia 16000 --max-wyjscia-dlugie 16000
+
+# B1. 3.8, reasoning low, limit czatu 16000
+cmd /c "npm run eval -- --serie P10G-M38-L-16K --przypadki BUILD-01,BUILD-03 --modele gemini-3.8-flash --reasoning low --powtorzenia 3 --sedzia --max-wyjscia 16000 --max-wyjscia-dlugie 16000 --wykonaj --max-koszt-usd 2.20 --max-tur 90 2> eval-wyniki\faza-b-M38-L-16K-stderr.log"
+"Kod wyjścia: $LASTEXITCODE"
+
+# B2. rezerwa: 3.6, reasoning low, 8000/16000
+cmd /c "npm run eval -- --serie P10G-M36-L-8K-B --przypadki BUILD-01,BUILD-03 --modele gemini-3.6-flash --reasoning low --powtorzenia 3 --sedzia --max-wyjscia 8000 --max-wyjscia-dlugie 16000 --wykonaj --max-koszt-usd 2.20 --max-tur 90 2> eval-wyniki\faza-b-M36-L-8K-B-stderr.log"
+"Kod wyjścia: $LASTEXITCODE"
+
+# Powody błędów schematu sędziego z logu stderr (po serii)
+Select-String -Path eval-wyniki\faza-b-*-stderr.log -Pattern "Odpowiedź niezgodna ze schematem" -Encoding utf8
+```
+Linie logu mają postać `[judge] Odpowiedź niezgodna ze schematem (operacja judge_bmc, finishReason …): <pole> [<kod reguły>]: <komunikat>`; bez treści odpowiedzi modelu. Ścieżka pola i reguła (np. `feasibility.justification [too_big]`) rozstrzygają przyczynę błędów sędziego.
+
 ## 3. Koszt (szacunek niezmierzony) i harmonogram
 
 **Podstawa:** PILOT-2 (BUILD-01 na lite, 11 tur) kosztował 0,0398 USD; zakładam podział ok. 70 tys. tokenów wejścia i 7,5 tys. wyjścia (do sprawdzenia zapytaniem 0 w sekcji 4). Ceny: lite 0,30/2,50, 3.6 i 3.8 po 0,75/3,75 USD za mln tokenów (do 31.12.2026), Haiku 0,10/0,50. Bez myślenia BUILD na 3.x to ok. 0,08 USD. Myślenie domyślne: założenie ok. 2 tys. tokenów na wywołanie (jeden pomiar: 1917 przy limicie 2000), ok. 16 wywołań na BUILD, czyli +0,12 USD (BUILD ok. 0,20); `low`: ok. 0,5 tys. na wywołanie, +0,03 USD (BUILD ok. 0,11). EVAL: 0,0025 (lite), 0,01 (3.x domyślne), 0,0065 (3.x `low`).
@@ -86,8 +106,8 @@ npm run eval -- --serie P10G-S-2K --przypadki CHAT-S1,CHAT-S2,CHAT-S3,CHAT-S4,CH
 | `M38-L-8K` | 0,44 | 0,03 | 0,02 | **0,48** |
 | `S-2K` (S1–S5 ×3) | | | | **0,09** |
 | **Faza A** | | | | **ok. 3,0 USD** (rozrzut 2 do 5) |
-| Faza B (6 przebiegów BUILD-01 na 2 kombinacjach) | | | | ok. 0,9 |
-| **Razem pilot** | | | | **ok. 3,9 USD, górna granica ok. 6,5 USD** |
+| Faza B (2 serie × 6 przebiegów BUILD z sędzią, zmiana po fazie A) | | | | ok. 1,4 (do 4,2 przy kosztach na poziomie bramki 4) |
+| **Razem pilot** | | | | **ok. 4,4 USD, górna granica ok. 9 USD** |
 
 Całość na jednej liście cen (przed 1.01.2027). Limity wydatków (konsole): Gemini budżet/alert na płatnym planie; Anthropic (sędzia) mieści się z dużym zapasem.
 
@@ -162,13 +182,114 @@ WHERE r."seriesId" LIKE :'prefix' GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3;
 ```
 Dla `P10G-S-2K` metryki M1 do M10 z PR „P” liczysz zapytaniami Q2 do Q7 z `docs/plan-pr-p.md`, podmieniając wzorzec projektów na `EV-P10G-S-2K-%`.
 
+### Zapytania fazy B (bramki 1–4 i błędy sędziego)
+Plik: `eval-wyniki/pilot-10g-faza-b.sql` (uruchamianie jak zapytanie M8: `docker compose cp` pliku do kontenera i `psql -f`). Zapytania G1 do G4 odpowiadają bramkom 1 do 4 z sekcji 6, G5 to dane pomocnicze (propozycje na turę), J1 i J2 dotyczą błędów sędziego. **Próg bramki 3 przy 6 przebiegach BUILD na serię:** `ALL_BLOCKS` z 9/9 w co najmniej 5 z 6 (proporcjonalnie do 3 z 4 w fazie A). Bramka 1 przy limicie 16000: największe wyjście czatu ≤ 8000 tokenów (w fazie A 3.8 `low` miało 55% z 8000, czyli ok. 4,4 tys.).
+
+```sql
+-- Pilot 10g, faza B: bramki 1-4 i błędy sędziego. Tylko odczyt.
+-- Uruchomienie: docker compose cp eval-wyniki/pilot-10g-faza-b.sql db:/tmp/fb.sql ; docker compose exec -T db psql -U bmc -d bmc_dev -f /tmp/fb.sql
+\encoding UTF8
+\pset pager off
+\set serie_b '(''P10G-M38-L-16K'', ''P10G-M36-L-8K-B'')'
+
+-- B0. Przebiegi: status, tury, powód zakończenia, poziom myślenia i limit, czas ścienny (od startu do końca, z sędzią).
+SELECT r."seriesId", r."caseId", r.repetition, r.attempt, r.status, r."errorCode", r."turnCount", r."endReason",
+       r.reasoning, r."maxOutputTokens" AS limit_czatu, round(extract(epoch FROM (r."finishedAt" - r."startedAt")) / 60.0, 1) AS minut
+FROM "EvalRun" r WHERE r."seriesId" IN :serie_b ORDER BY 1, 2, 3, 4;
+
+-- G1. Bramka 1: ucięcia (wszystkie operacje) i największe wyjście wywołania czatu względem limitu (próg 50%), udział myślenia.
+SELECT r."seriesId",
+       count(*) FILTER (WHERE l."errorCode" = 'TRUNCATED') AS uciecia,
+       max(l."outputTokens") FILTER (WHERE l.operation = 'chat') AS max_wyjscie_czatu,
+       max(r."maxOutputTokens") AS limit_czatu,
+       round(100.0 * max(l."outputTokens") FILTER (WHERE l.operation = 'chat') / max(r."maxOutputTokens"), 1) AS proc_limitu,
+       round(100.0 * sum(l."reasoningTokens") FILTER (WHERE l.operation = 'chat')
+             / NULLIF(sum(l."outputTokens") FILTER (WHERE l.operation = 'chat'), 0), 1) AS proc_myslenia
+FROM "EvalRun" r JOIN "LlmCallLog" l ON l."projectId" = r."projectId"
+WHERE r."seriesId" IN :serie_b GROUP BY 1 ORDER BY 1;
+
+-- G2. Bramka 2: status przebiegów oraz wywołania inne niż OK (bez sędziego; jego błędy są w J1 i J2).
+SELECT r."seriesId", r.status, r."errorCode", count(*) AS przebiegow
+FROM "EvalRun" r WHERE r."seriesId" IN :serie_b GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+
+SELECT r."seriesId", l.operation, l.status, l."errorCode", count(*) AS wywolan
+FROM "EvalRun" r JOIN "LlmCallLog" l ON l."projectId" = r."projectId"
+WHERE r."seriesId" IN :serie_b AND l.status <> 'OK' AND l.operation <> 'judge_bmc'
+GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3;
+
+-- G3. Bramka 3: pokrycie bloków i ALL_BLOCKS (6 przebiegów BUILD na serię; próg: co najmniej 5 z 6). Najpierw per przebieg, potem per seria.
+WITH b AS (
+  SELECT r."seriesId", r."caseId", r.repetition, r.status, r."endReason", r."turnCount",
+         (SELECT count(*) FROM jsonb_each(v.state) e WHERE jsonb_array_length(e.value) > 0) AS bloki,
+         (SELECT sum(jsonb_array_length(e.value)) FROM jsonb_each(v.state) e) AS wpisow
+  FROM "EvalRun" r JOIN "BmcVariant" v ON v."projectId" = r."projectId" AND v."isMain"
+  WHERE r."seriesId" IN :serie_b AND r.kind = 'BUILD'
+)
+SELECT * FROM b ORDER BY 1, 2, 3;
+
+WITH b AS (
+  SELECT r."seriesId", r."endReason",
+         (SELECT count(*) FROM jsonb_each(v.state) e WHERE jsonb_array_length(e.value) > 0) AS bloki, r."turnCount"
+  FROM "EvalRun" r JOIN "BmcVariant" v ON v."projectId" = r."projectId" AND v."isMain"
+  WHERE r."seriesId" IN :serie_b AND r.kind = 'BUILD'
+)
+SELECT "seriesId", count(*) AS przebiegow_build,
+       count(*) FILTER (WHERE "endReason" = 'ALL_BLOCKS' AND bloki = 9) AS all_blocks_9z9,
+       round(avg("turnCount"), 1) AS sr_tur, max("turnCount") AS max_tur
+FROM b GROUP BY 1 ORDER BY 1;
+
+-- G4. Bramka 4: koszt (wszystkie wywołania projektu, z sędzią) i czas na przebieg BUILD; progi 0,35 USD i 15 minut.
+SELECT r."seriesId", r."caseId", r.repetition, count(*) AS wywolan,
+       round(sum(l."costUsd")::numeric, 4) AS koszt_usd,
+       count(*) FILTER (WHERE l."costUsd" IS NULL AND l.status = 'OK') AS bez_kosztu,
+       round(sum(l."durationMs") / 60000.0, 1) AS minut_modelu,
+       round(extract(epoch FROM (max(r."finishedAt") - max(r."startedAt"))) / 60.0, 1) AS minut_scienny,
+       (sum(l."costUsd") > 0.35) AS ponad_koszt, (extract(epoch FROM (max(r."finishedAt") - max(r."startedAt"))) / 60.0 > 15) AS ponad_czas
+FROM "EvalRun" r JOIN "LlmCallLog" l ON l."projectId" = r."projectId"
+WHERE r."seriesId" IN :serie_b AND r.kind = 'BUILD' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+
+-- G5 (pomocnicze). Propozycje na turę i pytania doprecyzowujące.
+SELECT r."seriesId", r."caseId", r.repetition, count(*) AS odpowiedzi,
+       sum((SELECT count(*) FROM jsonb_array_elements(c.parts) x WHERE x->>'type' = 'tool-propose_block_change')) AS propozycji,
+       round(sum((SELECT count(*) FROM jsonb_array_elements(c.parts) x WHERE x->>'type' = 'tool-propose_block_change'))::numeric / count(*), 2) AS propozycji_na_ture,
+       sum((SELECT count(*) FROM jsonb_array_elements(c.parts) x WHERE x->>'type' = 'tool-ask_clarification')) AS pytan
+FROM "EvalRun" r JOIN "ChatMessage" c ON c."projectId" = r."projectId" AND c.role = 'ASSISTANT'
+WHERE r."seriesId" IN :serie_b AND r.kind = 'BUILD' GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+
+-- J1. Błędy sędziego: nieudane wywołania judge_bmc (status i errorCode; powód reguły schematu jest w logu stderr, nie w bazie).
+SELECT r."seriesId", l.status, l."errorCode", count(*) AS wywolan, round(avg(l."outputTokens")) AS sr_wyjscie, max(l."outputTokens") AS max_wyjscie
+FROM "EvalRun" r JOIN "LlmCallLog" l ON l."projectId" = r."projectId"
+WHERE r."seriesId" IN :serie_b AND l.operation = 'judge_bmc' AND l.status <> 'OK'
+GROUP BY 1, 2, 3 ORDER BY 1, 2, 3;
+
+-- J2. Oceny sędziego na przebieg: zapisane (oczekiwane 3), nieudane wywołania i brakujące oceny (3 minus zapisane).
+SELECT r."seriesId", r."caseId", r.repetition, r.status,
+       (SELECT count(*) FROM "EvaluationResult" e WHERE e."projectId" = r."projectId" AND e.source = 'JUDGE') AS zapisane,
+       (SELECT count(*) FROM "LlmCallLog" l WHERE l."projectId" = r."projectId" AND l.operation = 'judge_bmc' AND l.status <> 'OK') AS nieudane_wywolania,
+       3 - (SELECT count(*) FROM "EvaluationResult" e WHERE e."projectId" = r."projectId" AND e.source = 'JUDGE') AS brakujace
+FROM "EvalRun" r WHERE r."seriesId" IN :serie_b AND r.kind = 'BUILD' ORDER BY 1, 2, 3;
+```
+
 ## 5. Miara kompletności faktów (M8) dla BUILD
 
-**Zmiana (2026-11-28, decyzja właściciela): w pilocie M8 jest automatyczna, w serii właściwej ręczna.** Ocenę wszystkich 16 przebiegów BUILD pilota (4 kombinacje × `BUILD-01` i `BUILD-03` × 2 powtórzenia) wykonuje Claude Code według list faktów i zasad z `docs/pilot-10g-fakty.md`; właściciel ocenia ręcznie 4 przebiegi kontrolne, a zgodność obu ocen jest miarą wiarygodności oceny automatycznej. W serii właściwej M8 zostaje ręczna (i ślepa), więc ocena automatyczna służy wyłącznie decyzji o konfiguracji w pilocie i nie wchodzi do wyników pracy jako pomiar.
+**Zmiana (2026-11-28, decyzja właściciela): w pilocie M8 jest automatyczna, w serii właściwej ręczna.** Ocenę wszystkich 16 przebiegów BUILD pilota (4 kombinacje × `BUILD-01` i `BUILD-03` × 2 powtórzenia) wykonuje Claude Code według list faktów i zasad z `docs/pilot-10g-fakty.md`; ocena kontrolna ręczna (autor), 4 przebiegi, a zgodność obu ocen jest miarą wiarygodności oceny automatycznej. W serii właściwej M8 zostaje ręczna (i ślepa), więc ocena automatyczna służy wyłącznie decyzji o konfiguracji w pilocie i nie wchodzi do wyników pracy jako pomiar.
 - **Wejście:** wpisy wariantu głównego z jednego zapytania SQL (`eval-wyniki/pilot-10g-m8-wpisy.csv`: seria, przypadek, powtórzenie, blok, numer wpisu w bloku, treść, pochodzenie). Oceniający nie widzi nic poza wpisami i listą faktów (ani wiadomości agenta, ani oceny sędziego).
-- **Wyjście automatyczne:** `eval-wyniki/pilot-10g-m8-auto.csv` w formacie szablonu (kolumny jak niżej) plus ocena każdego faktu (`P`/`C`/`B`) zapisana w uwagach lub osobnym pliku pomocniczym; plik `pilot-10g-m8.csv` zawiera wyłącznie oceny ręczne właściciela i nie jest wypełniany automatycznie.
-- **Zgodność na 4 przebiegach kontrolnych** (wybiera właściciel; ocena ręczna bez wglądu w automatyczną): (a) zgodność fakt po fakcie = liczba faktów z tą samą oceną `P`/`C`/`B` / liczba faktów; (b) współczynnik κ Cohena dla trzech kategorii na wszystkich faktach kontrolnych razem; (c) różnica kompletności (punkty procentowe) i wierności dla każdego przebiegu; (d) lista rozbieżności z uzasadnieniem. Różnice kompletności między kombinacjami mniejsze niż średnia bezwzględna różnica ocen automatycznej i ręcznej uznajemy za nierozstrzygające dla M8 (decyzja opiera się wtedy na pozostałych kryteriach).
+- **Wyjście automatyczne:** `eval-wyniki/pilot-10g-m8-auto.csv` w formacie szablonu (kolumny jak niżej) plus ocena każdego faktu (`P`/`C`/`B`) zapisana w uwagach lub osobnym pliku pomocniczym; plik `pilot-10g-m8.csv` zawiera wyłącznie ocenę kontrolną ręczną (autor) i nie jest wypełniany automatycznie.
+- **Zgodność na 4 przebiegach kontrolnych** (ocena kontrolna ręczna (autor), 4 przebiegi): (a) zgodność fakt po fakcie = liczba faktów z tą samą oceną `P`/`C`/`B` / liczba faktów; (b) współczynnik κ Cohena dla trzech kategorii na wszystkich faktach kontrolnych razem; (c) różnica kompletności (punkty procentowe) i wierności dla każdego przebiegu; (d) lista rozbieżności z uzasadnieniem. Różnice kompletności między kombinacjami mniejsze niż średnia bezwzględna różnica ocen automatycznej i ręcznej uznajemy za nierozstrzygające dla M8 (decyzja opiera się wtedy na pozostałych kryteriach).
 - **Ograniczenia:** oceniający jest modelem (Claude), pilot nie jest ślepy, a lista faktów i zasady są te same dla obu ocen; zgodność na 4 przebiegach (ok. 80 faktów) daje tylko orientacyjną miarę.
+
+**Wynik zgodności (2026-11-28; ocena kontrolna ręczna (autor), 4 przebiegi: `P10G-M36-D-8K` BUILD-01 p1, `P10G-M36-L-8K` BUILD-03 p1, `P10G-M38-D-8K` BUILD-01 p1, `P10G-M38-L-8K` BUILD-03 p1; 84 fakty).** Zgodność fakt po fakcie **94,0%** (79 z 84), **κ Cohena = 0,664**, średnia bezwzględna różnica kompletności **2,72 pp**. Wszystkie 5 rozbieżności idzie w jedną stronę: **ocena automatyczna jest surowsza od ręcznej** (różnice kompletności: M36-D BUILD-01 0, M38-D BUILD-01 0, M36-L BUILD-03 −8,7 pp, M38-L BUILD-03 −2,2 pp; wierność w obu ocenach 1,000). Rozbieżności: fakt 6 (znani twórcy i aktorzy w propozycji wartości, treść tylko w innych blokach: automatyczna `B`, ręczna `C`), fakt 11 (reklamy bez słów „w wersji tańszej”: `C` kontra `P`), fakty 22 i 23 w M36-L BUILD-03 (uogólnione: `C` kontra `P`), fakt 5 w M38-L BUILD-03 (pion i poziom bez słowa „telefon”: `C` kontra `P`). Plik z parami ocen: `eval-wyniki/pilot-10g-m8-zgodnosc.csv`.
+
+**Wrażliwość kompletności M8 (średnia z 4 przebiegów BUILD na kombinację).** Do decyzji używamy oryginalnej oceny automatycznej (wersji „v2” nie robimy); kolumny 3 i 4 pokazują, jak bardzo wynik zależy od surowości oceny:
+
+| Kombinacja | Automatyczna (oryginał) | Z ocenami ręcznymi w 4 kontrolnych | Z poprawkami reguł z rozbieżności w pozostałych 12 (wrażliwość, post hoc) |
+|---|---|---|---|
+| `M36-D` | 0,903 | 0,903 | 0,919 |
+| `M36-L` | 0,887 | 0,908 | 0,919 |
+| `M38-D` | 0,916 | 0,916 | 0,932 |
+| `M38-L` | 0,952 | 0,957 | 0,963 |
+
+Przewaga `M38-L` o 3 do 4 pp trzyma się we wszystkich wariantach (źródło: BUILD-03, pokrycie reklamodawców i formatu pionowego/poziomego). Różnice między `M36-D`, `M36-L` i `M38-D` są mniejsze niż próg 2,72 pp lub zależą od wariantu, więc są **nierozstrzygające dla M8**. Ograniczenia: 5 rozbieżności na 84 faktach (przedział κ szeroki), jedna ocena kontrolna na fakt, oceniający automatyczny jest modelem.
 
 Procedura (obie oceny):
 `ALL_BLOCKS` mierzy pokrycie bloków (co najmniej 1 wpis w każdym z 9), nie kompletność faktów (w `PILOT-2` było 10 wpisów przy ok. 20 faktach w wiadomościach). M8 uzupełnia tę miarę.
@@ -197,6 +318,12 @@ Procedura (obie oceny):
 - **Poziom myślenia:** najniższy koszt i czas spośród poziomów spełniających bramki i warunek 90% M8; jest parametrem modelu w serii, opisanym w pracy (prompty i limity wspólne).
 - **Limity:** 8000/16000, jeśli bramka 1 przechodzi dla obu 3.x; inaczej wracamy do punktu 17 (opcja (b) lub wyższy limit).
 - **`chat-v7`:** robimy (osobny PR `fix/prompt-chat-v7`, pomiar przed i po na S1–S5, 3 serie na fazę), jeśli na obu modelach 3.x co najmniej połowa przebiegów BUILD nie kończy się `ALL_BLOCKS` albo średnio wymaga ≥ 10 tur przy ok. 1 propozycji na turę. Jeśli 3.x same proponują wiele wpisów na turę (zapytanie 6: > 1), problem jest specyficzny dla lite: `chat-v7` odpada, a obserwacja trafia do pracy. Termin: zmergowany do 14.12.
+
+**Decyzja po fazie A (właściciel).** Drugi model generujący i poziom myślenia: **`gemini-3.8-flash` z `--reasoning low`**. Uzasadnienie:
+- `P10G-M38-L-8K` nie przeszedł bramki 1 tylko przez limit: największe wyjście 55% z 8000 (próg 50%); bez ucięć. Dlatego **w fazie B limit czatu 16000**.
+- `P10G-M38-D` odpada: 98,6% limitu (7891 z 8000, myślenie 91% wyjścia) i najwyższy koszt. `M36-L` (17,4% limitu) zostaje rezerwą w fazie B.
+- Kompletność M8: przewaga `M38-L` jest odporna na surowość oceny (tabela wrażliwości w sekcji 5); różnice między pozostałymi kombinacjami nierozstrzygające.
+- **`chat-v7` nie robimy:** kryterium z tej sekcji nie jest spełnione. `gemini-3.8-flash` z `low` proponuje 1 do 3,5 wpisu na turę i kończy `ALL_BLOCKS` w 4 z 4 przebiegów BUILD. Problem „jedna propozycja na turę” dotyczy `gemini-3.5-flash-lite` i zostaje w `docs/zadania.md` jako obserwacja do pracy.
 
 ## 7. Zmiany w kodzie
 1. `LLM_REASONING` (config), przekazanie `reasoning` do `streamText` i `generateText` **tylko dla modelu `chat`** (sędzia bez zmian), argument skryptu `--reasoning`, zapis w `EvalRun.reasoning` (nowa kolumna `String?`, `NULL` = domyślne myślenie). Bez ustawienia opcje wywołań są identyczne jak dziś (brak pola `reasoning`); testy to pilnują. Gałąź `feat/reasoning-w-skrypcie`, migracja po zgodzie na diff schematu.
