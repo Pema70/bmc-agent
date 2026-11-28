@@ -1,6 +1,6 @@
 # Plan pilota 10g: kalibracja konfiguracji przed serią właściwą
 
-Stan: plan zaakceptowany przez właściciela 2026-11-29 (z poprawkami: faza A z `--powtorzenia 2`, kolumna `EvalRun.reasoning`, zmiany `LLM_REASONING` i `--reasoning` na gałęzi `feat/reasoning-w-skrypcie`, listy faktów M8 do akceptacji przed fazą A). Dotyczy punktów 19, 21 i 22 „Zmian po akceptacji” w `docs/plan-krok-10.md` (punkt 23 odsyła tutaj).
+Stan: plan zaakceptowany przez właściciela 2026-11-28 (z poprawkami: faza A z `--powtorzenia 2`, kolumna `EvalRun.reasoning`, zmiany `LLM_REASONING` i `--reasoning` na gałęzi `feat/reasoning-w-skrypcie`, listy faktów M8 do akceptacji przed fazą A). Dotyczy punktów 19, 21 i 22 „Zmian po akceptacji” w `docs/plan-krok-10.md` (punkt 23 odsyła tutaj).
 
 **Cel pilota.** Nie rankingujemy modeli (to robi seria właściwa). Pilot ustala **konfigurację serii**: który model Gemini jest drugim generatorem (obok `gemini-3.5-flash-lite`), jaki poziom myślenia (`reasoning`), jakie limity wyjścia oraz czy potrzebny jest `chat-v7`. Pomiar zachowuje zasady z kroku 10: te same prompty, schematy i `MAX_STEPS = 3`; ceny jednej listy (przed 1.01.2027); wszystko na płatnym planie Gemini; sędzia stały (`claude-haiku-5-5`, `judge-v1`).
 
