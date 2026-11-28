@@ -78,6 +78,12 @@ export async function consultBlockAgents(
   for (const blockKey of BLOCK_KEYS) {
     const run = runByBlock.get(blockKey);
     if (!run) continue;
+    // Odpowiedź przerwanej tury nie jest zapisywana, więc propozycje nie miałyby karty w czacie: po przerwaniu nie zapisujemy
+    // żadnych (także od agentów ukończonych przed przerwaniem), a każdy blok dostaje „Przerwano.”.
+    if (ctx.abortSignal?.aborted) {
+      wyniki.push(emptyResult(blockKey, ABORTED_MESSAGE));
+      continue;
+    }
     if (!run.ok) {
       wyniki.push(emptyResult(blockKey, run.message));
       continue;
