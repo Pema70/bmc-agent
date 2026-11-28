@@ -1,6 +1,6 @@
 # Plan pilota 10g: kalibracja konfiguracji przed serią właściwą
 
-Stan: plan zaakceptowany przez właściciela 2026-11-28 (z poprawkami: faza A z `--powtorzenia 2`, kolumna `EvalRun.reasoning`, zmiany `LLM_REASONING` i `--reasoning` na gałęzi `feat/reasoning-w-skrypcie`, listy faktów M8 do akceptacji przed fazą A). Dotyczy punktów 19, 21 i 22 „Zmian po akceptacji” w `docs/plan-krok-10.md` (punkt 23 odsyła tutaj).
+Stan: plan zaakceptowany przez właściciela 2026-11-28 (z poprawkami: faza A z `--powtorzenia 2`, kolumna `EvalRun.reasoning`, zmiany `LLM_REASONING` i `--reasoning` na gałęzi `feat/reasoning-w-skrypcie`, listy faktów M8 do akceptacji przed fazą A). Dotyczy punktów 19, 21 i 22 „Zmian po akceptacji” w `docs/plan-krok-10.md` (punkt 23 odsyła tutaj). **Stan końcowy: pilot zakończony, wynik i konfiguracja serii właściwej w sekcji 6, tabela zbiorcza M8 w sekcji 9.**
 
 **Cel pilota.** Nie rankingujemy modeli (to robi seria właściwa). Pilot ustala **konfigurację serii**: który model Gemini jest drugim generatorem (obok `gemini-3.5-flash-lite`), jaki poziom myślenia (`reasoning`), jakie limity wyjścia oraz czy potrzebny jest `chat-v7`. Pomiar zachowuje zasady z kroku 10: te same prompty, schematy i `MAX_STEPS = 3`; ceny jednej listy (przed 1.01.2027); wszystko na płatnym planie Gemini; sędzia stały (`claude-haiku-5-5`, `judge-v1`).
 
@@ -278,7 +278,7 @@ FROM "EvalRun" r WHERE r."seriesId" IN :serie_b AND r.kind = 'BUILD' ORDER BY 1,
 - **Zgodność na 4 przebiegach kontrolnych** (ocena kontrolna ręczna (autor), 4 przebiegi): (a) zgodność fakt po fakcie = liczba faktów z tą samą oceną `P`/`C`/`B` / liczba faktów; (b) współczynnik κ Cohena dla trzech kategorii na wszystkich faktach kontrolnych razem; (c) różnica kompletności (punkty procentowe) i wierności dla każdego przebiegu; (d) lista rozbieżności z uzasadnieniem. Różnice kompletności między kombinacjami mniejsze niż średnia bezwzględna różnica ocen automatycznej i ręcznej uznajemy za nierozstrzygające dla M8 (decyzja opiera się wtedy na pozostałych kryteriach).
 - **Ograniczenia:** oceniający jest modelem (Claude), pilot nie jest ślepy, a lista faktów i zasady są te same dla obu ocen; zgodność na 4 przebiegach (ok. 80 faktów) daje tylko orientacyjną miarę.
 
-**Wynik zgodności (2026-11-28; ocena kontrolna ręczna (autor), 4 przebiegi: `P10G-M36-D-8K` BUILD-01 p1, `P10G-M36-L-8K` BUILD-03 p1, `P10G-M38-D-8K` BUILD-01 p1, `P10G-M38-L-8K` BUILD-03 p1; 84 fakty).** Zgodność fakt po fakcie **94,0%** (79 z 84), **κ Cohena = 0,664**, średnia bezwzględna różnica kompletności **2,72 pp**. Wszystkie 5 rozbieżności idzie w jedną stronę: **ocena automatyczna jest surowsza od ręcznej** (różnice kompletności: M36-D BUILD-01 0, M38-D BUILD-01 0, M36-L BUILD-03 −8,7 pp, M38-L BUILD-03 −2,2 pp; wierność w obu ocenach 1,000). Rozbieżności: fakt 6 (znani twórcy i aktorzy w propozycji wartości, treść tylko w innych blokach: automatyczna `B`, ręczna `C`), fakt 11 (reklamy bez słów „w wersji tańszej”: `C` kontra `P`), fakty 22 i 23 w M36-L BUILD-03 (uogólnione: `C` kontra `P`), fakt 5 w M38-L BUILD-03 (pion i poziom bez słowa „telefon”: `C` kontra `P`). Plik z parami ocen: `eval-wyniki/pilot-10g-m8-zgodnosc.csv`.
+**Wynik zgodności przed korektą zastosowania zasady (2026-11-28; po korekcie: sekcja 6; ocena kontrolna ręczna (autor), 4 przebiegi: `P10G-M36-D-8K` BUILD-01 p1, `P10G-M36-L-8K` BUILD-03 p1, `P10G-M38-D-8K` BUILD-01 p1, `P10G-M38-L-8K` BUILD-03 p1; 84 fakty).** Zgodność fakt po fakcie **94,0%** (79 z 84), **κ Cohena = 0,664**, średnia bezwzględna różnica kompletności **2,72 pp**. Wszystkie 5 rozbieżności idzie w jedną stronę: **ocena automatyczna jest surowsza od ręcznej** (różnice kompletności: M36-D BUILD-01 0, M38-D BUILD-01 0, M36-L BUILD-03 −8,7 pp, M38-L BUILD-03 −2,2 pp; wierność w obu ocenach 1,000). Rozbieżności: fakt 6 (znani twórcy i aktorzy w propozycji wartości, treść tylko w innych blokach: automatyczna `B`, ręczna `C`), fakt 11 (reklamy bez słów „w wersji tańszej”: `C` kontra `P`), fakty 22 i 23 w M36-L BUILD-03 (uogólnione: `C` kontra `P`), fakt 5 w M38-L BUILD-03 (pion i poziom bez słowa „telefon”: `C` kontra `P`). Plik z parami ocen: `eval-wyniki/pilot-10g-m8-zgodnosc.csv`.
 
 **Wrażliwość kompletności M8 (średnia z 4 przebiegów BUILD na kombinację).** Do decyzji używamy oryginalnej oceny automatycznej (wersji „v2” nie robimy); kolumny 3 i 4 pokazują, jak bardzo wynik zależy od surowości oceny:
 
@@ -341,7 +341,7 @@ Procedura (obie oceny):
 
 Bramki 1 do 4 przechodzą w obu seriach fazy B (próg bramki 3: co najmniej 5 z 6; bramka 1 przy 16000: wyjście ≤ 8000, jest 4322). Szczyt wyjścia 3.8 `low` nie zależy od limitu (ok. 4,3 do 4,4 tys. tokenów w obu fazach), więc przy 8000 bramka 1 nie przechodzi, a przy 16000 ma dwukrotny zapas. Udział myślenia zmienia się między przebiegami (od 0% do 85% wyjścia czatu przy `low`), więc `low` nie gwarantuje niskiego myślenia na 3.8.
 
-**Wynik reguły rozstrzygnięcia (M8, ocena automatyczna oryginalna; faza B: `eval-wyniki/pilot-10g-m8-faza-b-auto.csv`, fakty: `…-auto-fakty.csv`; po 10 przebiegów na kombinację, równe wagi).**
+**Wynik reguły rozstrzygnięcia przed korektą zastosowania zasady (M8, ocena automatyczna oryginalna; faza B: `eval-wyniki/pilot-10g-m8-faza-b-auto.csv`, fakty: `…-auto-fakty.csv`; po 10 przebiegów na kombinację, równe wagi).**
 
 | Miara | `gemini-3.8-flash` low | `gemini-3.6-flash` low | Różnica |
 |---|---|---|---|
@@ -358,7 +358,40 @@ Bramki 1 do 4 przechodzą w obu seriach fazy B (próg bramki 3: co najmniej 5 z 
 - Przewaga 3.8 pochodzi z `BUILD-03` (opis z wieloma aspektami: dwa segmenty klientów, trzy elementy propozycji wartości, trzy działania). W `BUILD-01` modele są porównywalne (3.6 nieznacznie wyżej, −1,6 pp). W `BUILD-03` 3.8 w trybie ok. 20 wpisów daje 0,964, w trybie 9 wpisów 0,870, a 3.6 (zawsze 9 do 11 wpisów) 0,800, z gorszym ogonem (0,696 i 0,804). Przewaga jest więc częściowo związana z dwumodalnością 3.8 (obserwacja niżej), ale utrzymuje się także w trybie 9 wpisów (+7 pp).
 - Koszt wyboru: 3.8 `low` jest wolniejszy (średnio 1,7 min modelu na przebieg wobec 0,9 min) i ma większy udział myślenia (75% wobec 52% wyjścia), przy zbliżonej liczbie tur (7,0 wobec 8,2). Mieści się z zapasem w bramkach (czas ≤ 15 min, koszt ≤ 0,35 USD).
 - Ograniczenia: ocena automatyczna jednego oceniającego (model), bez ślepej próby; zgodność z oceną ręczną na 4 przebiegach 94,0% (κ = 0,664) przy systematycznie surowszej ocenie automatycznej; próg 2,72 pp pochodzi z 4 przebiegów kontrolnych; po 10 przebiegów na kombinację i 5 na przypadek (bez testów statystycznych); korekta oceny faktu 6 dla fazy A wpływa o ok. 0,4 pp; faza A obejmuje przebiegi z błędem sędziego (generator OK). W serii właściwej M8 jest ręczna i ślepa.
-- **Konfiguracja do serii właściwej (drugi model generujący): `gemini-3.8-flash`, `--reasoning low` (`LLM_REASONING=low`), `--max-wyjscia 16000 --max-wyjscia-dlugie 16000`, `chat-v6`, `MAX_STEPS = 3`, sędzia `claude-haiku-5-5` (`judge-v1`), protokół kontynuacji BUILD bez zmian.** Konfiguracja `gemini-3.5-flash-lite` (limity i myślenie domyślne) wynika z fazy A (`P10G-L35-D-8K`) i jest do potwierdzenia osobno.
+- **Konfiguracja do serii właściwej (drugi model generujący): `gemini-3.8-flash`, `--reasoning low` (`LLM_REASONING=low`), `--max-wyjscia 16000 --max-wyjscia-dlugie 16000`, `chat-v6`, `MAX_STEPS = 3`, sędzia `claude-haiku-5-5` (`judge-v1`), protokół kontynuacji BUILD bez zmian.** **Konfiguracja `gemini-3.5-flash-lite` (decyzja właściciela):** do serii właściwej jak w `P10G-L35-D-8K`: myślenie domyślne, limity 8000/16000, bez dodatkowych przebiegów pilota. Niespełniona bramka 3 w fazie A to **wynik porównania modeli, a nie kryterium wykluczenia**, bo lite jest modelem bazowym pracy.
+
+**Korekta zastosowania zasady (decyzja właściciela, 2026-11-28; wynik po korekcie zastępuje wynik z akapitów „przed korektą” powyżej).** Zasada z `docs/pilot-10g-fakty.md` mówi: fakt, którego treść jest w innym bloku niż w liście, to `C`. Dwa miejsca oceny automatycznej zastosowały ją niespójnie (ocena `B` zamiast `C`), co wykazała ocena kontrolna i przegląd fazy B. To korekta zastosowania zasady, nie zmiana zasad ani listy faktów:
+- **Faza B:** działania (fakty 13 i 14 w `BUILD-03`) wymienione tylko w kosztach (blok inny niż w liście): `B` → `C` w 2 przebiegach (`P10G-M36-L-8K-B` `BUILD-03` p1 i p2, po 2 fakty).
+- **Faza A:** fakt 6 w `BUILD-03` (znani twórcy i aktorzy w propozycji wartości, treść tylko w zasobach i partnerach): `B` → `C` w 6 przebiegach, czyli w dwóch przebiegach `3.6 low` oraz (dla spójności obu faz) w dwóch `3.6` z myśleniem domyślnym i dwóch `3.8` z myśleniem domyślnym; kombinacje spoza reguły (`D`) nie wpływają na jej wynik.
+- Oryginalne pliki zostają obok jako wersja przed korektą: `eval-wyniki/pilot-10g-m8-auto-przed-korekta.csv`, `…-auto-fakty-przed-korekta.csv`, `pilot-10g-m8-faza-b-auto-przed-korekta.csv`, `…-faza-b-auto-fakty-przed-korekta.csv`. Reguła i próg (2,72 pp) bez zmian; wersji „v2” (poprawki zgodne z uznaniem właściciela) nadal nie stosujemy.
+
+| Miara po korekcie (A i B razem, 10 przebiegów na kombinację) | `gemini-3.8-flash` low | `gemini-3.6-flash` low | Różnica |
+|---|---|---|---|
+| Średnia kompletność M8 (reguła) | **0,937** | **0,895** | **+4,21 pp** (próg 2,72) |
+| Faza A (4) / faza B (6) | 0,952 / 0,927 | 0,898 / 0,893 | |
+| `BUILD-01` (5 przebiegów) | 0,947 | 0,963 | −1,6 pp |
+| `BUILD-03` (5 przebiegów) | 0,926 | 0,826 | +10,0 pp |
+| Wierność (wymyślone = 0 we wszystkich) | 1,000 | 1,000 | 0 |
+
+**Wynik po korekcie: różnica 4,21 pp przekracza próg 2,72 pp, więc reguła nadal wskazuje `gemini-3.8-flash` z `--reasoning low`, limity 16000/16000.** Przewaga jest jednak mniejsza i wyraźniej zależy od pojedynczych przebiegów (wrażliwość, ta sama reguła): z ocenami ręcznymi w dwóch przebiegach kontrolnych tych kombinacji +3,78 pp; z poprawkami uznaniowymi „v2” we wszystkich przebiegach (post hoc) +3,56 pp; bez trzech przebiegów `3.8` w trybie ok. 20 wpisów +3,05 pp; **bez najsłabszego przebiegu `3.6` (0,739) +2,48 pp, czyli poniżej progu**; bez obu skrajnych grup +1,31 pp. Mediana kompletności: 0,947 wobec 0,883. W pracy wynik opisujemy jako **przewagę `3.8` w `BUILD-03` (0,926 wobec 0,826; w trybie 9 wpisów 0,870, w trybie ok. 20 wpisów 0,964) przy braku różnicy w `BUILD-01`**, a nie jako jednoznaczne rozstrzygnięcie; obie kombinacje spełniają bramki operacyjne przy równym koszcie, więc o wyborze rozstrzyga reguła zapisana przed wynikami.
+
+**Zgodność oceny automatycznej z kontrolną po korekcie (4 przebiegi, 84 fakty).** Zgodność fakt po fakcie **95,2%** (80 z 84; przed korektą 94,0%), **κ Cohena = 0,731** (przed korektą 0,664), średnia bezwzględna różnica kompletności **2,17 pp** (przed korektą 2,72 pp, próg reguły zostaje 2,72 jako zapisany przed wynikami). Pozostałe 4 rozbieżności: fakty 11, 22 i 23 w `P10G-M36-L-8K` `BUILD-03` p1 oraz fakt 5 w `P10G-M38-L-8K` `BUILD-03` p1; wszystkie nadal w stronę surowszej oceny automatycznej.
+
+| Przebieg kontrolny | Ręczna (P/C/B, kompletność) | Automatyczna po korekcie (P/C/B, kompletność) | Różnica |
+|---|---|---|---|
+| `P10G-M36-D-8K` `BUILD-01` p1 | 17/2/0, 0,947 | 17/2/0, 0,947 | 0 |
+| `P10G-M36-L-8K` `BUILD-03` p1 | 20/1/2, 0,891 | 17/4/2, 0,826 | −6,5 pp |
+| `P10G-M38-D-8K` `BUILD-01` p1 | 18/1/0, 0,974 | 18/1/0, 0,974 | 0 |
+| `P10G-M38-L-8K` `BUILD-03` p1 | 23/0/0, 1,000 | 22/1/0, 0,978 | −2,2 pp |
+
+**Konfiguracja końcowa serii właściwej.**
+
+| Model | Rola | `--reasoning` | Limity czatu / długie | Wspólne |
+|---|---|---|---|---|
+| `gemini-3.5-flash-lite` | model bazowy | brak (myślenie domyślne) | 8000/16000 | `chat-v6`, `MAX_STEPS = 3`, protokół kontynuacji BUILD, sędzia `claude-haiku-5-5` (`judge-v1`), bez `chat-v7` |
+| `gemini-3.8-flash` | drugi model generujący | `low` | 16000/16000 | jak wyżej |
+
+Zmienne ustawia skrypt (`--reasoning`, `--max-wyjscia`, `--max-wyjscia-dlugie`), nie plik `.env`; każda kombinacja ma osobne `--serie`.
 
 ## 7. Zmiany w kodzie
 1. `LLM_REASONING` (config), przekazanie `reasoning` do `streamText` i `generateText` **tylko dla modelu `chat`** (sędzia bez zmian), argument skryptu `--reasoning`, zapis w `EvalRun.reasoning` (nowa kolumna `String?`, `NULL` = domyślne myślenie). Bez ustawienia opcje wywołań są identyczne jak dziś (brak pola `reasoning`); testy to pilnują. Gałąź `feat/reasoning-w-skrypcie`, migracja po zgodzie na diff schematu.
@@ -369,3 +402,37 @@ Małe N (pilot, bez testów statystycznych); pilot nie jest ślepy; szacunki kos
 
 
 **Obserwacja do pracy: dwumodalność liczby wpisów dla `gemini-3.8-flash` z `low` w `BUILD-03`.** W 5 przebiegach tej samej konfiguracji (faza A: limit 8000, p1 i p2; faza B: limit 16000, p1 do p3) powstało odpowiednio 20, 20, 19, 9 i 9 wpisów (propozycji w fazie B: 20, 9, 9, czyli 3,33 do 1,0 na turę), przy tej samej liczbie tur i bez ucięć. Dla `BUILD-01` ta sama konfiguracja daje stabilnie 9 do 10 wpisów, a `gemini-3.6-flash` z `low` 9 do 11 w obu przypadkach. Wpływ na M8: w trybie ok. 20 wpisów model dzieli treść na osobne wpisy (m.in. reklamodawcy i format pionowy/poziomy w `BUILD-03`) i pokrywa więcej faktów, więc kompletność zależy od tego, który tryb wypadnie. N jest małe (5 przebiegów), przyczyny (poza losowością generacji) nie badano; w serii właściwej opisujemy to jako rozrzut wewnątrz konfiguracji (powtórzenia).
+
+## 9. Tabela zbiorcza M8 (pilot, ocena automatyczna po korekcie zastosowania zasady)
+28 przebiegów BUILD (faza A: 16, faza B: 12); `3.5-flash-lite` nie był oceniany w M8. Pełne oceny faktów w `eval-wyniki/` (folder poza repozytorium). Kompletność = (P + 0,5·C) / fakty; wierność = 1 − wymyślone / wpisów.
+
+| Seria | Przypadek | p | Fakty | P | C | B | Wpisów | Kompletność | Wierność |
+|---|---|---|---|---|---|---|---|---|---|
+| `P10G-M36-D-8K` | BUILD-01 | 1 | 19 | 17 | 2 | 0 | 9 | 0,947 | 1,000 |
+| `P10G-M36-D-8K` | BUILD-01 | 2 | 19 | 17 | 2 | 0 | 9 | 0,947 | 1,000 |
+| `P10G-M36-D-8K` | BUILD-03 | 1 | 23 | 20 | 1 | 2 | 9 | 0,891 | 1,000 |
+| `P10G-M36-D-8K` | BUILD-03 | 2 | 23 | 19 | 2 | 2 | 9 | 0,870 | 1,000 |
+| `P10G-M36-L-8K` | BUILD-01 | 1 | 19 | 19 | 0 | 0 | 9 | 1,000 | 1,000 |
+| `P10G-M36-L-8K` | BUILD-01 | 2 | 19 | 16 | 2 | 1 | 9 | 0,895 | 1,000 |
+| `P10G-M36-L-8K` | BUILD-03 | 1 | 23 | 17 | 4 | 2 | 9 | 0,826 | 1,000 |
+| `P10G-M36-L-8K` | BUILD-03 | 2 | 23 | 19 | 2 | 2 | 9 | 0,870 | 1,000 |
+| `P10G-M36-L-8K-B` | BUILD-01 | 1 | 19 | 18 | 1 | 0 | 11 | 0,974 | 1,000 |
+| `P10G-M36-L-8K-B` | BUILD-01 | 2 | 19 | 19 | 0 | 0 | 9 | 1,000 | 1,000 |
+| `P10G-M36-L-8K-B` | BUILD-01 | 3 | 19 | 17 | 2 | 0 | 9 | 0,947 | 1,000 |
+| `P10G-M36-L-8K-B` | BUILD-03 | 1 | 23 | 15 | 4 | 4 | 9 | 0,739 | 1,000 |
+| `P10G-M36-L-8K-B` | BUILD-03 | 2 | 23 | 17 | 5 | 1 | 11 | 0,848 | 1,000 |
+| `P10G-M36-L-8K-B` | BUILD-03 | 3 | 23 | 18 | 3 | 2 | 9 | 0,848 | 1,000 |
+| `P10G-M38-D-8K` | BUILD-01 | 1 | 19 | 18 | 1 | 0 | 9 | 0,974 | 1,000 |
+| `P10G-M38-D-8K` | BUILD-01 | 2 | 19 | 18 | 1 | 0 | 10 | 0,974 | 1,000 |
+| `P10G-M38-D-8K` | BUILD-03 | 1 | 23 | 20 | 1 | 2 | 9 | 0,891 | 1,000 |
+| `P10G-M38-D-8K` | BUILD-03 | 2 | 23 | 19 | 2 | 2 | 9 | 0,870 | 1,000 |
+| `P10G-M38-L-8K` | BUILD-01 | 1 | 19 | 17 | 2 | 0 | 9 | 0,947 | 1,000 |
+| `P10G-M38-L-8K` | BUILD-01 | 2 | 19 | 17 | 2 | 0 | 9 | 0,947 | 1,000 |
+| `P10G-M38-L-8K` | BUILD-03 | 1 | 23 | 22 | 1 | 0 | 20 | 0,978 | 1,000 |
+| `P10G-M38-L-8K` | BUILD-03 | 2 | 23 | 20 | 3 | 0 | 20 | 0,935 | 1,000 |
+| `P10G-M38-L-16K` | BUILD-01 | 1 | 19 | 17 | 1 | 1 | 9 | 0,921 | 1,000 |
+| `P10G-M38-L-16K` | BUILD-01 | 2 | 19 | 17 | 2 | 0 | 10 | 0,947 | 1,000 |
+| `P10G-M38-L-16K` | BUILD-01 | 3 | 19 | 18 | 1 | 0 | 9 | 0,974 | 1,000 |
+| `P10G-M38-L-16K` | BUILD-03 | 1 | 23 | 22 | 1 | 0 | 19 | 0,978 | 1,000 |
+| `P10G-M38-L-16K` | BUILD-03 | 2 | 23 | 19 | 2 | 2 | 9 | 0,870 | 1,000 |
+| `P10G-M38-L-16K` | BUILD-03 | 3 | 23 | 19 | 2 | 2 | 9 | 0,870 | 1,000 |
