@@ -240,6 +240,20 @@ describe("runObjectOperation", () => {
     expect(mocks.logLlmCall).toHaveBeenLastCalledWith(expect.objectContaining({ errorCode: "TRUNCATED" }));
   });
 
+  it("niezgodny schemat: log serwera z operacją, finishReason i regułą, bez treści odpowiedzi", async () => {
+    setModel(generateModel('{"answer":"","sekret":"TAJNA-TRESC"}'));
+
+    await runObjectOperation(makeSpec(), ctx);
+
+    const lines = vi.mocked(console.error).mock.calls.map((call) => call.join(" "));
+    const line = lines.find((l) => l.includes("Odpowiedź niezgodna ze schematem"));
+    expect(line).toContain("[test]");
+    expect(line).toContain("operacja test_op");
+    expect(line).toContain("finishReason stop");
+    expect(line).toContain("answer");
+    expect(lines.join("\n")).not.toContain("TAJNA-TRESC");
+  });
+
   it("maxOutputTokens: domyślnie z konfiguracji, z haka, gdy podany", async () => {
     const first = generateModel('{"answer":"tak"}');
     setModel(first);

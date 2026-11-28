@@ -2,6 +2,7 @@ import { NoObjectGeneratedError, Output, generateText } from "ai";
 import type { ZodType } from "zod";
 import { loadAiLimits, type AiLimits } from "@/lib/ai/config";
 import { classifyLlmError } from "@/lib/ai/errors";
+import { describeSchemaFailure } from "@/lib/ai/object-error-diagnostics";
 import { checkUserLimits } from "@/lib/ai/limits";
 import { logLlmCall, type TokenUsage } from "@/lib/ai/log";
 import { getChatModel, type LogicalModelName, type ResolvedModel } from "@/lib/ai/models";
@@ -189,6 +190,10 @@ export async function runObjectOperation<
     output = parsed.data;
   } catch (error) {
     if (NoObjectGeneratedError.isInstance(error)) {
+      // Diagnostyka bez treści odpowiedzi i promptu: operacja, powód zakończenia i reguła schematu, której nie spełniono.
+      console.error(
+        `[${spec.tag}] Odpowiedź niezgodna ze schematem (operacja ${spec.operation}, finishReason ${error.finishReason ?? "brak"}): ${describeSchemaFailure(error)}`,
+      );
       await logLlmCall({
         ...base,
         durationMs: duration(),

@@ -741,6 +741,102 @@ describe("runEval: wznawianie", () => {
   });
 });
 
+describe("runEval: błędy sędziego nie zmieniają statusu przebiegu", () => {
+  const fail = (error: string) => ({ ok: false as const, error, message: "x" }) as never;
+
+  it("SCHEMA raz: jedno ponowienie tej samej oceny, trzy oceny zapisane, status OK", async () => {
+    const { deps, db, spies, logs } = makeDeps();
+    spies.runJudge.mockResolvedValueOnce(fail("SCHEMA"));
+
+    const summary = await runEval(config({ caseIds: ["EVAL-01"], judge: true }), deps);
+
+    expect(spies.runJudge).toHaveBeenCalledTimes(4);
+    expect(db.finished[0]).toMatchObject({ status: "OK", errorCode: null, endReason: "SCRIPT_DONE" });
+    expect(summary).toMatchObject({ outcome: "DONE", counts: { OK: 1, INVALID: 0 }, judgeSaved: 3, judgeFailedCalls: 1, judgeSkipped: 0 });
+    expect(logs.join("\n")).toContain("ocen zapisanych 3/3, nieudanych wywołań 1, pominiętych ocen 0");
+  });
+
+  it("SCHEMA także w ponowieniu: ocena pominięta, runner przechodzi do następnej, status OK", async () => {
+    const { deps, db, spies, logs } = makeDeps();
+    spies.runJudge.mockResolvedValueOnce(fail("SCHEMA")).mockResolvedValueOnce(fail("SCHEMA"));
+
+    const summary = await runEval(config({ caseIds: ["EVAL-01"], judge: true }), deps);
+
+    expect(spies.runJudge).toHaveBeenCalledTimes(4);
+    expect(db.finished[0]).toMatchObject({ status: "OK", errorCode: null });
+    expect(summary).toMatchObject({ counts: { OK: 1, INVALID: 0 }, judgeSaved: 2, judgeFailedCalls: 2, judgeSkipped: 1 });
+    expect(logs.join("\n")).toContain("ocen zapisanych 2/3, nieudanych wywołań 2, pominiętych ocen 1");
+    expect(logs.join("\n")).toContain("Sędzia: zapisano 2 ocen, nieudanych wywołań 2, pominięto 1 ocen");
+  });
+
+  it.each(["PROVIDER", "SAVE_FAILED"])("%s: bez ponowienia, ocena pominięta, status OK", async (error) => {
+    const { deps, db, spies } = makeDeps();
+    spies.runJudge.mockResolvedValueOnce(fail(error));
+
+    const summary = await runEval(config({ caseIds: ["EVAL-01"], judge: true }), deps);
+
+    expect(spies.runJudge).toHaveBeenCalledTimes(3);
+    expect(db.finished[0]).toMatchObject({ status: "OK", errorCode: null });
+    expect(summary).toMatchObject({ judgeSaved: 2, judgeFailedCalls: 1, judgeSkipped: 1 });
+  });
+
+  it("BUILD: sędzia zawodzi za każdym razem, a przebieg zachowuje status generatora, turnCount i endReason", async () => {
+    const { deps, db, spies } = makeDeps();
+    spies.prepareTurn.mockImplementation(async () => {
+      db.pending.push("pr");
+      db.filled = 9;
+      return { ok: true as const, turn: {} as ChatTurn };
+    });
+    spies.runJudge.mockResolvedValue(fail("PROVIDER"));
+
+    const summary = await runEval(config({ judge: true }), deps);
+
+    expect(db.finished[0]).toMatchObject({ status: "OK", errorCode: null, turnCount: 6, endReason: "ALL_BLOCKS" });
+    expect(summary).toMatchObject({ counts: { OK: 1 }, judgeSaved: 0, judgeSkipped: 3 });
+  });
+
+  it("CONFIG sędziego nadal kończy serię (FATAL), a LIMIT i NOT_FOUND dają INVALID jak dotąd", async () => {
+    const fatal = makeDeps();
+    fatal.spies.runJudge.mockResolvedValueOnce(fail("CONFIG"));
+    expect((await runEval(config({ caseIds: ["EVAL-01"], judge: true }), fatal.deps)).outcome).toBe("FATAL");
+    expect(fatal.db.finished[0]).toMatchObject({ status: "FAILED", errorCode: "CONFIG" });
+
+    for (const code of ["LIMIT", "NOT_FOUND"]) {
+      const other = makeDeps();
+      other.spies.runJudge.mockResolvedValueOnce(fail(code));
+      await runEval(config({ caseIds: ["EVAL-01"], judge: true }), other.deps);
+      expect(other.db.finished[0]).toMatchObject({ status: "INVALID", errorCode: `OP_${code}` });
+    }
+  });
+
+  it("koszt nieudanego wywołania liczy się do bezpiecznika: po błędzie SCHEMA bez ponowienia, STOPPED / COST_LIMIT", async () => {
+    const { deps, db, spies } = makeDeps();
+    spies.runJudge.mockResolvedValue(fail("SCHEMA"));
+    db.costFn = () => ({ totalUsd: spies.runJudge.mock.calls.length * 0.06, unknownCalls: 0 });
+
+    const summary = await runEval(config({ caseIds: ["EVAL-01"], judge: true, maxCostUsd: 0.05 }), deps);
+
+    expect(summary).toMatchObject({ outcome: "STOPPED", stopCode: "COST_LIMIT" });
+    expect(spies.runJudge).toHaveBeenCalledTimes(1);
+    expect(db.finished[0]).toMatchObject({ status: "STOPPED", errorCode: "COST_LIMIT" });
+  });
+
+  it("Ctrl+C między próbą a ponowieniem zatrzymuje serię bez drugiego wywołania", async () => {
+    const controller = new AbortController();
+    const { deps, db, spies } = makeDeps(new FakeDb(), { signal: controller.signal });
+    spies.runJudge.mockImplementationOnce(async () => {
+      controller.abort();
+      return fail("SCHEMA");
+    });
+
+    const summary = await runEval(config({ caseIds: ["EVAL-01"], judge: true }), deps);
+
+    expect(spies.runJudge).toHaveBeenCalledTimes(1);
+    expect(summary).toMatchObject({ outcome: "STOPPED", stopCode: "USER_ABORT" });
+    expect(db.finished[0]).toMatchObject({ status: "STOPPED", errorCode: "USER_ABORT" });
+  });
+});
+
 describe("runEval: przypadki EVAL i CHAT", () => {
   it("EVAL: kopia stanu z seeda w świeżym projekcie, ocena z triggerem SCRIPT, z --sedzia trzy sądy SCRIPT, bez tur czatu", async () => {
     const { deps, db, spies } = makeDeps();

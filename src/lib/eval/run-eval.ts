@@ -122,6 +122,10 @@ export type EvalSummary = {
   proposalsAccepted: number;
   proposalsNotAccepted: number;
   proposalsNotAcceptedReasons: Record<string, number>;
+  /** Sędzia (--sedzia): zapisane oceny, nieudane wywołania (także ponowione) i oceny pominięte po błędzie. Błąd sędziego nie zmienia statusu przebiegu. */
+  judgeSaved: number;
+  judgeFailedCalls: number;
+  judgeSkipped: number;
 };
 
 const DONE_STATUSES: readonly RunStatus[] = ["OK", "FAILED"];
@@ -141,6 +145,9 @@ function emptySummary(outcome: EvalSummary["outcome"], message?: string): EvalSu
     proposalsAccepted: 0,
     proposalsNotAccepted: 0,
     proposalsNotAcceptedReasons: {},
+    judgeSaved: 0,
+    judgeFailedCalls: 0,
+    judgeSkipped: 0,
   };
 }
 
@@ -303,6 +310,9 @@ export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalS
     if (summary.proposalsAccepted + summary.proposalsNotAccepted > 0) {
       log(`Propozycje agenta (BUILD): zaakceptowano ${summary.proposalsAccepted}, niezaakceptowano ${summary.proposalsNotAccepted}${formatReasons(summary.proposalsNotAcceptedReasons)}.`);
     }
+    if (summary.judgeSaved + summary.judgeFailedCalls + summary.judgeSkipped > 0) {
+      log(`Sędzia: zapisano ${summary.judgeSaved} ocen, nieudanych wywołań ${summary.judgeFailedCalls}, pominięto ${summary.judgeSkipped} ocen (przebiegi zachowują status generatora).`);
+    }
     if (summary.message) log(summary.message);
     return summary;
   };
@@ -354,6 +364,7 @@ export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalS
       });
 
       const proposals: ProposalCounters = { accepted: 0, notAccepted: 0, reasons: {} };
+      const judgeCounters: JudgeCounters = { saved: 0, failedCalls: 0, skipped: 0 };
       let result: CaseResult;
       if (previous && previous.status !== "OK") {
         result = { status: "INVALID", errorCode: "PREVIOUS_CASE_NOT_OK" };
@@ -363,6 +374,7 @@ export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalS
           config,
           budget,
           proposals,
+          judge: judgeCounters,
           userId,
           projectId: project.projectId,
           variantId: project.variantId,
@@ -385,6 +397,12 @@ export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalS
         log(
           `    tury: ${result.turnCount} (${def.messages.length} ze skryptu + ${Math.max(0, result.turnCount - def.messages.length)} kontynuacji), powód zakończenia: ${result.endReason ?? "brak (przerwany)"}, wypełnione bloki: ${result.blocksFilled ?? "?"}/${BLOCK_KEYS.length}`,
         );
+      }
+      if (judgeCounters.saved + judgeCounters.failedCalls + judgeCounters.skipped > 0) {
+        log(`    sędzia: ocen zapisanych ${judgeCounters.saved}/${JUDGE_RUNS}, nieudanych wywołań ${judgeCounters.failedCalls}, pominiętych ocen ${judgeCounters.skipped}`);
+        summary.judgeSaved += judgeCounters.saved;
+        summary.judgeFailedCalls += judgeCounters.failedCalls;
+        summary.judgeSkipped += judgeCounters.skipped;
       }
       if (proposals.accepted + proposals.notAccepted > 0) {
         log(`    propozycje: zaakceptowano ${proposals.accepted}, niezaakceptowano ${proposals.notAccepted}${formatReasons(proposals.reasons)}`);
@@ -421,11 +439,15 @@ type CaseResult = {
 /** Liczniki propozycji agenta w jednym przypadku: odtwarzalne też z tabeli `Proposal` po `projectId` (patrz README). */
 type ProposalCounters = { accepted: number; notAccepted: number; reasons: Record<string, number> };
 
+/** Liczniki sędziego w jednym przypadku; odtwarzalne z bazy (LlmCallLog `judge_bmc` ze statusem innym niż OK oraz EvaluationResult JUDGE). */
+type JudgeCounters = { saved: number; failedCalls: number; skipped: number };
+
 type CaseContext = {
   deps: EvalDeps;
   config: EvalConfig;
   budget: RunBudget;
   proposals: ProposalCounters;
+  judge: JudgeCounters;
   userId: string;
   projectId: string;
   variantId: string;
@@ -542,22 +564,52 @@ async function checkBudget(ctx: CaseContext, isTurn: boolean, hasMoreWork: boole
   return hasMoreWork ? stopped(stop) : null;
 }
 
+/** Błędy sędziego, po których ocena jest pomijana (przebieg zachowuje status generatora). Pozostałe (CONFIG, TOO_EMPTY, LIMIT, NOT_FOUND) działają jak dotąd. */
+const SKIPPABLE_JUDGE_ERRORS: readonly string[] = ["SCHEMA", "PROVIDER", "SAVE_FAILED"];
+
+function userAbortStop(ctx: CaseContext): CaseResult {
+  const info = { code: "USER_ABORT", message: "Przerwano na żądanie użytkownika (Ctrl+C)." };
+  ctx.setStop(info);
+  return stopped(info);
+}
+
+function callJudge(ctx: CaseContext) {
+  return ctx.deps.runJudge({
+    projectId: ctx.projectId,
+    variantId: ctx.variantId,
+    userId: ctx.userId,
+    trigger: "SCRIPT",
+    abortSignal: ctx.deps.signal,
+  });
+}
+
+/**
+ * Trzy oceny sędziego. Błąd sędziego nie zmienia statusu przebiegu generatora: przy SCHEMA jedno ponowienie tej samej oceny,
+ * po nieudanym ponowieniu (oraz od razu przy PROVIDER i SAVE_FAILED) ocena jest pomijana i runner przechodzi do następnej.
+ * Każde wywołanie, także nieudane, liczy się do kosztu i podlega bezpiecznikom.
+ */
 async function runJudgeRounds(ctx: CaseContext): Promise<CaseResult | null> {
   for (let round = 1; round <= JUDGE_RUNS; round += 1) {
-    if (ctx.deps.signal?.aborted) {
-      const info = { code: "USER_ABORT", message: "Przerwano na żądanie użytkownika (Ctrl+C)." };
-      ctx.setStop(info);
-      return stopped(info);
+    if (ctx.deps.signal?.aborted) return userAbortStop(ctx);
+    let result = await callJudge(ctx);
+    if (!result.ok && result.error === "SCHEMA") {
+      ctx.judge.failedCalls += 1;
+      ctx.deps.log(`    sędzia: ocena ${round}: odpowiedź niezgodna ze schematem, ponowienie`);
+      const retryStop = await checkBudget(ctx, false, true);
+      if (retryStop) return retryStop;
+      if (ctx.deps.signal?.aborted) return userAbortStop(ctx);
+      result = await callJudge(ctx);
     }
-    const result = await ctx.deps.runJudge({
-      projectId: ctx.projectId,
-      variantId: ctx.variantId,
-      userId: ctx.userId,
-      trigger: "SCRIPT",
-      abortSignal: ctx.deps.signal,
-    });
-    const failure = mapOperationFailure(result);
-    if (failure) return failure;
+    if (result.ok) {
+      ctx.judge.saved += 1;
+    } else if (SKIPPABLE_JUDGE_ERRORS.includes(result.error)) {
+      ctx.judge.failedCalls += 1;
+      ctx.judge.skipped += 1;
+      ctx.deps.log(`    sędzia: ocena ${round} pominięta (${result.error})`);
+    } else {
+      const failure = mapOperationFailure(result);
+      if (failure) return failure;
+    }
     const budgetStop = await checkBudget(ctx, false, round < JUDGE_RUNS);
     if (budgetStop) return budgetStop;
   }
