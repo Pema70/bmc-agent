@@ -241,7 +241,7 @@ describe("consultBlockAgents", () => {
     );
   });
 
-  it("przerwanie w trakcie wywołania agenta: „Przerwano.”, jego propozycje nie są zapisane; ukończeni agenci zostają, niestartowani dostają „Przerwano.”", async () => {
+  it("przerwanie w trakcie konsultacji: żadne propozycje nie są zapisane (także od ukończonych agentów), wszystkie bloki dostają „Przerwano.”", async () => {
     const controller = new AbortController();
     const model = modelFor((block, abortSignal) => {
       if (block === "cost_structure") return { propozycje: [addFor(block)], pytanie: null };
@@ -260,16 +260,29 @@ describe("consultBlockAgents", () => {
     controller.abort();
     const result = await pending;
 
-    const byBlock = (key: BlockKey) => result.wyniki.find((r) => r.blockKey === key);
-    expect(byBlock("channels")).toEqual({ blockKey: "channels", propozycje: [], odrzucone: ["Przerwano."], pytanie: null });
-    expect(byBlock("key_resources")).toEqual({ blockKey: "key_resources", propozycje: [], odrzucone: ["Przerwano."], pytanie: null });
-    expect(byBlock("cost_structure")?.propozycje).toHaveLength(1);
-    expect(mocks.createProposal).toHaveBeenCalledTimes(1);
-    expect(mocks.createProposal.mock.calls[0][0].change.blockKey).toBe("cost_structure");
+    expect(result.wyniki.map((r) => r.blockKey)).toEqual(["channels", "key_resources", "cost_structure"]);
+    for (const wynik of result.wyniki) {
+      expect(wynik).toEqual({ blockKey: wynik.blockKey, propozycje: [], odrzucone: ["Przerwano."], pytanie: null });
+    }
+    expect(mocks.createProposal).not.toHaveBeenCalled();
     expect(mocks.logLlmCall).toHaveBeenCalledWith(
       expect.objectContaining({ operation: "multi_block_channels", status: "ERROR", errorCode: "ABORTED", projectId: "p1", userId: "u1" }),
     );
+    // Niestartowany agent nie wołał modelu i nie ma wiersza w logu.
     expect(mocks.logLlmCall).not.toHaveBeenCalledWith(expect.objectContaining({ operation: "multi_block_key_resources" }));
+  });
+
+  it("przerwanie po ukończeniu wszystkich agentów, przed zapisem: nic nie jest zapisane", async () => {
+    const controller = new AbortController();
+    const model = modelFor((block) => {
+      controller.abort();
+      return { propozycje: [addFor(block)], pytanie: null };
+    });
+
+    const result = await consultBlockAgents(makeCtx(model, { abortSignal: controller.signal }), { zadania: [task("channels")] });
+
+    expect(result.wyniki).toEqual([{ blockKey: "channels", propozycje: [], odrzucone: ["Przerwano."], pytanie: null }]);
+    expect(mocks.createProposal).not.toHaveBeenCalled();
   });
 
   it("odrzuca niepoprawne zadania (duplikat bloku) wyjątkiem, bez wywołań modelu", async () => {
