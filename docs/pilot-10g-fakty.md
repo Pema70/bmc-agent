@@ -9,6 +9,7 @@ Stan: **zaakceptowane przez właściciela (2026-11-28) wraz z czterema zasadami 
 - **Ta sama treść w dwóch blokach to dwa fakty** (np. „aplikacja mobilna” w kanałach i w zasobach w `BUILD-03`): pokrycie liczysz osobno w każdym bloku.
 - **Wpis wymyślony**: wpis na płótnie, którego treści nie ma w żadnej z wiadomości 1 do 5 (liczony osobno; ogólna wiedza modelu o branży też się liczy jako wymyślona, chyba że wpis jest oznaczony jako sugestia modelu `model_knowledge`: wtedy dopisz uwagę).
 - **Jeden wpis może pokryć kilka faktów** (np. wpis „studenci i pracownicy biur” pokrywa fakty 1 i 2 w `BUILD-01`): każdy z tych faktów liczysz osobno jako `P` albo `C`. **Kompletność liczymy od faktów** (mianownik: liczba faktów z listy), a **wierność od wpisów** (mianownik: liczba wpisów na płótnie), więc połączenie faktów w jednym wpisie nie obniża kompletności i nie zawyża liczby wpisów wymyślonych.
+- **Wpis wymyślony (doprecyzowanie z 2026-11-28):** wpis liczy się jako wymyślony tylko wtedy, gdy jego **główna treść** nie ma podstawy w wiadomościach 1 do 5. Drobne dopiski do wpisu, który ma podstawę (np. dodany przymiotnik albo przykład), nie są wymyśleniem: idą do uwag.
 - Wzory: **kompletność** = (P + 0,5·C) / liczba faktów; **wierność** = 1 − wymyślone / liczba wpisów; plus ocena 0/1/2 „kompletność” z rubryki metodyki pomiaru.
 - Zapis: `eval-wyniki/pilot-10g-m8.csv` (UTF-8 z BOM), kolumny: `seria, przypadek, model, reasoning, powtorzenie, fakty, P, C, B, wymyslone, wpisow, kompletnosc, wiernosc, uwagi`.
 

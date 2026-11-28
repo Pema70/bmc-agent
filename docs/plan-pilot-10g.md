@@ -97,7 +97,7 @@ Całość na jednej liście cen (przed 1.01.2027). Limity wydatków (konsole): G
 |---|---|
 | do 29.11 | `feat/reasoning-w-skrypcie` (kod, migracja, testy), listy faktów M8 do akceptacji |
 | 30.11 do 4.12 | faza A (6 serii po kolei, sesje 1 do 2 godzin) |
-| 5.12 do 9.12 | zapytania SQL, ręczna miara M8 (ok. 20 przebiegów BUILD, ok. 3,5 godz.), decyzja o modelu i poziomie |
+| 5.12 do 9.12 | zapytania SQL, miara M8 (w pilocie automatyczna dla 16 przebiegów BUILD, ręczna kontrola 4 przebiegów), decyzja o modelu i poziomie |
 | 9.12 do 12.12 | faza B (stabilność) |
 | do 14.12 | `chat-v7` (osobny PR z pomiarem przed i po, S1–S5), tylko jeśli kryteria z sekcji 6 tego wymagają |
 | 16.12 do 26.12 | seria właściwa (zamrożone prompty, przypadki, limity, poziom myślenia) |
@@ -162,13 +162,21 @@ WHERE r."seriesId" LIKE :'prefix' GROUP BY 1, 2, 3, 4 ORDER BY 1, 2, 3;
 ```
 Dla `P10G-S-2K` metryki M1 do M10 z PR „P” liczysz zapytaniami Q2 do Q7 z `docs/plan-pr-p.md`, podmieniając wzorzec projektów na `EV-P10G-S-2K-%`.
 
-## 5. Ręczna miara kompletności faktów (M8) dla BUILD
+## 5. Miara kompletności faktów (M8) dla BUILD
+
+**Zmiana (2026-11-28, decyzja właściciela): w pilocie M8 jest automatyczna, w serii właściwej ręczna.** Ocenę wszystkich 16 przebiegów BUILD pilota (4 kombinacje × `BUILD-01` i `BUILD-03` × 2 powtórzenia) wykonuje Claude Code według list faktów i zasad z `docs/pilot-10g-fakty.md`; właściciel ocenia ręcznie 4 przebiegi kontrolne, a zgodność obu ocen jest miarą wiarygodności oceny automatycznej. W serii właściwej M8 zostaje ręczna (i ślepa), więc ocena automatyczna służy wyłącznie decyzji o konfiguracji w pilocie i nie wchodzi do wyników pracy jako pomiar.
+- **Wejście:** wpisy wariantu głównego z jednego zapytania SQL (`eval-wyniki/pilot-10g-m8-wpisy.csv`: seria, przypadek, powtórzenie, blok, numer wpisu w bloku, treść, pochodzenie). Oceniający nie widzi nic poza wpisami i listą faktów (ani wiadomości agenta, ani oceny sędziego).
+- **Wyjście automatyczne:** `eval-wyniki/pilot-10g-m8-auto.csv` w formacie szablonu (kolumny jak niżej) plus ocena każdego faktu (`P`/`C`/`B`) zapisana w uwagach lub osobnym pliku pomocniczym; plik `pilot-10g-m8.csv` zawiera wyłącznie oceny ręczne właściciela i nie jest wypełniany automatycznie.
+- **Zgodność na 4 przebiegach kontrolnych** (wybiera właściciel; ocena ręczna bez wglądu w automatyczną): (a) zgodność fakt po fakcie = liczba faktów z tą samą oceną `P`/`C`/`B` / liczba faktów; (b) współczynnik κ Cohena dla trzech kategorii na wszystkich faktach kontrolnych razem; (c) różnica kompletności (punkty procentowe) i wierności dla każdego przebiegu; (d) lista rozbieżności z uzasadnieniem. Różnice kompletności między kombinacjami mniejsze niż średnia bezwzględna różnica ocen automatycznej i ręcznej uznajemy za nierozstrzygające dla M8 (decyzja opiera się wtedy na pozostałych kryteriach).
+- **Ograniczenia:** oceniający jest modelem (Claude), pilot nie jest ślepy, a lista faktów i zasady są te same dla obu ocen; zgodność na 4 przebiegach (ok. 80 faktów) daje tylko orientacyjną miarę.
+
+Procedura (obie oceny):
 `ALL_BLOCKS` mierzy pokrycie bloków (co najmniej 1 wpis w każdym z 9), nie kompletność faktów (w `PILOT-2` było 10 wpisów przy ok. 20 faktach w wiadomościach). M8 uzupełnia tę miarę.
 
 1. **Lista faktów** każdego przypadku (`BUILD-01` i `BUILD-03`): atomowe fakty z **wiadomości 2 do 5** skryptu (nie z opisu w wiadomości 1 ani z polecenia końcowego), ponumerowane i przypisane do bloków. Listy do akceptacji właściciela przed fazą A (`docs/pilot-10g-fakty.md`).
-2. **Ocena przebiegu:** stan płótna po przebiegu (z aplikacji albo zapytania 2 i stanu wariantu) porównujesz z listą. Dla każdego faktu: `P` (pokryty wpisem w odpowiednim bloku), `C` (częściowo), `B` (brak). Osobno liczysz **wpisy wymyślone** (informacja bez pokrycia w żadnej z wiadomości 1 do 5).
+2. **Ocena przebiegu:** stan płótna po przebiegu (z pliku `pilot-10g-m8-wpisy.csv`, z aplikacji albo zapytania 2 i stanu wariantu) porównujesz z listą. Dla każdego faktu: `P` (pokryty wpisem w odpowiednim bloku), `C` (częściowo), `B` (brak). Osobno liczysz **wpisy wymyślone** (informacja bez pokrycia w żadnej z wiadomości 1 do 5).
 3. **Wzory:** kompletność = (P + 0,5·C) / liczba faktów; wierność = 1 − wymyślone / liczba wpisów; dodatkowo ocena 0/1/2 „kompletność” z rubryki metodyki pomiaru.
-4. **Zapis:** `eval-wyniki/pilot-10g-m8.csv` (folder w `.gitignore`, UTF-8 z BOM), kolumny: `seria, przypadek, model, reasoning, powtorzenie, fakty, P, C, B, wymyslone, wpisow, kompletnosc, wiernosc, uwagi`. Do repozytorium (PR 10g) trafia tylko tabela zbiorcza. Pilot nie jest ślepy (model znany); ślepa próba obowiązuje w serii właściwej.
+4. **Zapis:** oceny ręczne w `eval-wyniki/pilot-10g-m8.csv`, automatyczne w `eval-wyniki/pilot-10g-m8-auto.csv` (folder w `.gitignore`, UTF-8 z BOM), kolumny: `seria, przypadek, model, reasoning, powtorzenie, fakty, P, C, B, wymyslone, wpisow, kompletnosc, wiernosc, uwagi`. Do repozytorium (PR 10g) trafia tylko tabela zbiorcza. Pilot nie jest ślepy (model znany); ślepa próba obowiązuje w serii właściwej.
 
 ## 6. Kryteria decyzji po pilocie
 
