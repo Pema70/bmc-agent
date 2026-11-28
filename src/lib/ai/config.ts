@@ -46,6 +46,23 @@ export function loadAgentMode(env: Record<string, string | undefined> = process.
   return parsed.data;
 }
 
+const MultiLimitsEnv = z.object({
+  // Najwyżej tyle agentów blokowych naraz (kolejne startują po zakończeniu poprzednich); darmowy plan Gemini ma niskie limity.
+  MULTI_MAX_PARALLEL: envInt(3, 1, 9),
+  // Limit propozycji jednego agenta blokowego; górna granica 4 wynika ze schematu `BlockAgentOutput`.
+  MULTI_AGENT_MAX_PROPOSALS: envInt(4, 1, 4),
+});
+
+export type MultiLimits = { maxParallel: number; maxProposalsPerAgent: number };
+
+export function loadMultiLimits(env: Record<string, string | undefined> = process.env): MultiLimits {
+  const parsed = MultiLimitsEnv.safeParse(env);
+  if (!parsed.success) {
+    throw new Error(`Niepoprawna konfiguracja trybu multi w zmiennych środowiskowych: ${z.prettifyError(parsed.error)}`);
+  }
+  return { maxParallel: parsed.data.MULTI_MAX_PARALLEL, maxProposalsPerAgent: parsed.data.MULTI_AGENT_MAX_PROPOSALS };
+}
+
 export type AiLimits = {
   maxSteps: number;
   maxRequestsPerHour: number;
