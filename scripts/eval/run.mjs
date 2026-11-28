@@ -44,12 +44,13 @@ async function main() {
     applyScriptLimitOverrides(process.env);
   }
 
-  const [{ createEvalDb }, { runEval }, { prepareChatTurnWithoutUserLimits }, { runChatTurn }, proposals, evaluate, judge, impact, models, client] =
+  const [{ createEvalDb }, { runEval }, { prepareChatTurnWithoutUserLimits }, { runAgentTurn }, config, proposals, evaluate, judge, impact, models, client] =
     await Promise.all([
       load("lib/eval/db"),
       load("lib/eval/run-eval"),
       load("lib/ai/chat-agent-script"),
-      load("lib/ai/chat-agent"),
+      load("lib/ai/agent-entry"),
+      load("lib/ai/config"),
       load("lib/db/proposals"),
       load("lib/ai/evaluate"),
       load("lib/ai/judge"),
@@ -71,12 +72,15 @@ async function main() {
     }
   });
 
+  // Tryb agenta sprawdzany raz, przed jakimkolwiek zapisem (zła wartość kończy skrypt błędem).
+  const agentMode = config.loadAgentMode(process.env);
+
   const deps = {
     db: createEvalDb(),
     env: process.env,
     userEmail: process.env.EVAL_USER_EMAIL,
     prepareTurn: prepareChatTurnWithoutUserLimits,
-    runTurn: runChatTurn,
+    runTurn: (turn, options) => runAgentTurn(turn, { ...options, mode: agentMode }),
     acceptProposal: proposals.acceptProposal,
     runEvaluation: evaluate.runEvaluation,
     runJudge: judge.runJudge,
