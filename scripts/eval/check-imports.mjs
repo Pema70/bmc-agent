@@ -29,6 +29,7 @@ const modules = [
   "@/lib/eval/estimate",
   "@/lib/eval/budget",
   "@/lib/eval/db",
+  "@/lib/eval/redact",
   "@/lib/eval/run-eval",
 ];
 

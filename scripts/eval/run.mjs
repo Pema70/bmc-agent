@@ -22,16 +22,11 @@ const USAGE = [
   "Szczegóły: scripts/eval/README.md",
 ].join("\n");
 
-/** Zamienia w tekście wartości wrażliwych zmiennych (klucze, adresy, e-maile) na „[ukryte]”, zanim trafi do wyjścia. */
-function redact(text) {
-  let out = String(text);
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value && value.length >= 8 && /KEY|URL|SECRET|PASSWORD|TOKEN|EMAIL/i.test(key)) {
-      out = out.split(value).join("[ukryte]");
-    }
-  }
-  return out;
-}
+// Zamienia w tekście wartości wrażliwych zmiennych (klucze, adresy, e-maile) na „[ukryte]”, zanim trafi do wyjścia.
+// Dotyczy też console.error i console.warn, bo korzystają z nich moduły aplikacji (np. logi operacji AI).
+const { redactText, installConsoleRedaction } = await load("lib/eval/redact");
+const redact = (text) => redactText(String(text), process.env);
+installConsoleRedaction(console, process.env);
 
 async function main() {
   const { parseEvalArgs } = await load("lib/eval/args");
