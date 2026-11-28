@@ -1,7 +1,8 @@
 import { createUIMessageStreamResponse } from "ai";
 import { z } from "zod";
-import { prepareChatTurn, runChatTurn } from "@/lib/ai/chat-agent";
-import { loadAiLimits } from "@/lib/ai/config";
+import { runAgentTurn } from "@/lib/ai/agent-entry";
+import { prepareChatTurn } from "@/lib/ai/chat-agent";
+import { loadAgentMode, loadAiLimits } from "@/lib/ai/config";
 import { getProjectAccess } from "@/lib/auth/permissions";
 import { chatRequestSchema } from "@/lib/schemas/chat";
 
@@ -54,6 +55,15 @@ export async function POST(req: Request): Promise<Response> {
     return jsonError(400, "VALIDATION", "Nieprawidłowe żądanie.");
   }
 
+  // Tryb agenta sprawdzany przed `prepareChatTurn`, więc zła wartość niczego nie zapisuje.
+  let mode: ReturnType<typeof loadAgentMode>;
+  try {
+    mode = loadAgentMode();
+  } catch (error) {
+    console.error("[chat] Błędna konfiguracja trybu agenta:", error instanceof Error ? error.message : "nieznany błąd");
+    return jsonError(500, "CONFIG", "Agent jest źle skonfigurowany. Sprawdź konfigurację serwera.");
+  }
+
   // 3 do 6. Wariant, wariant główny, limity użytkownika, model, projekt, historia, załączniki, zapis wiadomości.
   const prepared = await prepareChatTurn({
     projectId,
@@ -66,9 +76,9 @@ export async function POST(req: Request): Promise<Response> {
     return jsonError(prepared.status, prepared.error, prepared.message, prepared.headers);
   }
 
-  // 7 i 8. Wywołanie modelu, zapis odpowiedzi i log (w `runChatTurn`). Trasa odsyła tylko strumień; `finished` jest dla
+  // 7 i 8. Wywołanie modelu, zapis odpowiedzi i log (w `runAgentTurn`). Trasa odsyła tylko strumień; `finished` jest dla
   // skryptów, które czekają na koniec zapisu.
-  const { stream } = await runChatTurn(prepared.turn, { signal: req.signal });
+  const { stream } = await runAgentTurn(prepared.turn, { mode, signal: req.signal });
 
   return createUIMessageStreamResponse({ stream });
 }

@@ -1,5 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { loadAiLimits } from "@/lib/ai/config";
+import { loadAgentMode, loadAiLimits } from "@/lib/ai/config";
+
+describe("loadAgentMode", () => {
+  it("domyślnie single (brak i pusta wartość)", () => {
+    expect(loadAgentMode({})).toBe("single");
+    expect(loadAgentMode({ AGENT_MODE: "" })).toBe("single");
+  });
+
+  it("przyjmuje single i multi", () => {
+    expect(loadAgentMode({ AGENT_MODE: "single" })).toBe("single");
+    expect(loadAgentMode({ AGENT_MODE: "multi" })).toBe("multi");
+  });
+
+  it("zła wartość to jawny błąd konfiguracji", () => {
+    expect(() => loadAgentMode({ AGENT_MODE: "Multi" })).toThrow("AGENT_MODE");
+    expect(() => loadAgentMode({ AGENT_MODE: "wiele" })).toThrow("AGENT_MODE");
+  });
+});
 
 describe("loadAiLimits", () => {
   it("zwraca wartości domyślne, w tym MAX_STEPS=3", () => {

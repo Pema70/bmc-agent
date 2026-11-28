@@ -31,6 +31,21 @@ const LimitsEnv = z.object({
   LLM_REASONING: z.preprocess((value) => (value === "" || value === "provider-default" ? undefined : value), ReasoningLevel.optional()),
 });
 
+export const AGENT_MODES = ["single", "multi"] as const;
+export const AgentMode = z.enum(AGENT_MODES);
+export type AgentMode = z.infer<typeof AgentMode>;
+
+/** Tryb agenta czatu z `AGENT_MODE` (brak lub pusta wartość = `single`); niepoprawna wartość to jawny błąd konfiguracji. */
+export function loadAgentMode(env: Record<string, string | undefined> = process.env): AgentMode {
+  const parsed = z
+    .preprocess((value) => (value === "" ? undefined : value), AgentMode.default("single"))
+    .safeParse(env.AGENT_MODE);
+  if (!parsed.success) {
+    throw new Error(`Niepoprawna wartość AGENT_MODE (dozwolone: ${AGENT_MODES.join(", ")}).`);
+  }
+  return parsed.data;
+}
+
 export type AiLimits = {
   maxSteps: number;
   maxRequestsPerHour: number;

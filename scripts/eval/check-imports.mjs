@@ -22,6 +22,7 @@ const modules = [
   "@/lib/ai/run-object-operation",
   "@/lib/ai/tools",
   "@/lib/ai/chat-agent",
+  "@/lib/ai/agent-entry",
   "@/lib/ai/chat-agent-script",
   "@/lib/eval/script-limits",
   "@/lib/eval/cases",
