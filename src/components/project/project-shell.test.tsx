@@ -150,7 +150,28 @@ describe("ProjectShell: panele i czat są zamontowane, nieaktywne ukryte (nie od
     expect(html.indexOf("<nav")).toBeLessThan(html.indexOf("<h1>"));
     expect(html).toContain("Strategia AI");
     expect(html).not.toContain(">Główny<");
-    expect(html).toContain("Zmień wariant");
+    expect(html).toContain("Strategia AI");
+  });
+
+  it("pasek wariantów jest nad płótnem, zamontowany, domyślnie zwinięty (hidden) i rozwijany przyciskiem z aria", () => {
+    const html = markup({ variantStrip: <p>Lista wariantów</p> });
+
+    expect(sectionTag(html, "variant-strip")).toContain("hidden");
+    expect(html.indexOf("Lista wariantów")).toBeGreaterThan(-1);
+    expect(html.indexOf("Lista wariantów")).toBeLessThan(html.indexOf("Płótno BMC"));
+    expect(html).toMatch(/<button[^>]*aria-expanded="false"[^>]*aria-controls="variant-strip"[^>]*>Zmień wariant/);
+    expect(html).toContain("Akcje i strategie");
+
+    const open = markup({ variantStrip: <p>Lista wariantów</p>, initialVariantStrip: true });
+    expect(sectionTag(open, "variant-strip")).not.toContain("hidden");
+    expect(open).toMatch(/aria-expanded="true"[^>]*aria-controls="variant-strip"/);
+  });
+
+  it("bez paska wariantów nie ma przycisku „Zmień wariant” ani sekcji", () => {
+    const html = markup();
+
+    expect(html).not.toContain("variant-strip");
+    expect(html).not.toContain("Zmień wariant");
   });
 
   it("treści od użytkownika (nazwa wariantu) są zwykłym tekstem", () => {
