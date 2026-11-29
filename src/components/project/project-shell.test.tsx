@@ -52,7 +52,16 @@ describe("ProjectShell: pasek narzędzi", () => {
     expect(html).toContain("sticky top-0");
     expect(html).toContain("bg-glassy");
     expect(html).toContain('role="toolbar"');
-    const labels = ["Czat", "Ocena", "Wpływ", "Warianty i strategie", "Porównanie", "Cykl poprawek", "Załączniki", "Eksport i raport"];
+    const labels = [
+      "Czat z agentem",
+      "Ocena modelu",
+      "Analiza wpływu zmian",
+      "Warianty i strategie",
+      "Porównanie wariantów",
+      "Cykl poprawek",
+      "Załączniki projektu",
+      "Eksport i raport",
+    ];
     let position = -1;
     for (const label of labels) {
       const next = html.indexOf(`>${label}`, position + 1);

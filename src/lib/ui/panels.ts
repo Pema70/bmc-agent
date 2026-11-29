@@ -12,13 +12,13 @@ export const TOOLBAR_ORDER: readonly ToolbarItemId[] = ["czat", ...PANEL_IDS];
 
 /** Teksty przycisków paska. */
 export const TOOLBAR_LABELS: Record<ToolbarItemId, string> = {
-  czat: "Czat",
-  ocena: "Ocena",
-  wplyw: "Wpływ",
+  czat: "Czat z agentem",
+  ocena: "Ocena modelu",
+  wplyw: "Analiza wpływu zmian",
   warianty: "Warianty i strategie",
-  porownanie: "Porównanie",
+  porownanie: "Porównanie wariantów",
   poprawki: "Cykl poprawek",
-  zalaczniki: "Załączniki",
+  zalaczniki: "Załączniki projektu",
   eksport: "Eksport i raport",
 };
 
@@ -149,7 +149,8 @@ export function toolbarBadges(input: ToolbarBadgeInput): Record<ToolbarItemId, T
     czat: input.pendingProposals > 0 ? { text: String(input.pendingProposals), description: pendingProposalsText(input.pendingProposals) } : null,
     ocena: evaluationBadge,
     wplyw: input.impactActive ? { text: "aktywna", description: "aktywna analiza wpływu, wyróżniona na płótnie" } : null,
-    warianty: input.variantCount > 0 ? { text: String(input.variantCount), description: `liczba wariantów: ${input.variantCount}` } : null,
+    // Bez licznika: przycisk „Warianty i strategie” ma zostać samym tekstem.
+    warianty: null,
     porownanie: null,
     poprawki:
       refinement.rounds > 0

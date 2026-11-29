@@ -107,7 +107,7 @@ const baseInput: ToolbarBadgeInput = {
 };
 
 describe("toolbarBadges", () => {
-  it("stan spokojny: tylko liczniki wariantów i załączników", () => {
+  it("stan spokojny: tylko licznik załączników (przycisk „Warianty i strategie” bez licznika)", () => {
     const badges = toolbarBadges(baseInput);
 
     expect(badges.czat).toBeNull();
@@ -116,7 +116,7 @@ describe("toolbarBadges", () => {
     expect(badges.eksport).toBeNull();
     expect(badges.poprawki).toBeNull();
     expect(badges.porownanie).toBeNull();
-    expect(badges.warianty).toMatchObject({ text: "3" });
+    expect(badges.warianty).toBeNull();
     expect(badges.zalaczniki).toMatchObject({ text: "3/10", description: "3 z 10 załączników" });
   });
 
@@ -197,13 +197,13 @@ describe("etykiety", () => {
       expect(PANEL_TITLES[id]).toBeTruthy();
     }
     expect(TOOLBAR_ORDER.map((id) => TOOLBAR_LABELS[id])).toEqual([
-      "Czat",
-      "Ocena",
-      "Wpływ",
+      "Czat z agentem",
+      "Ocena modelu",
+      "Analiza wpływu zmian",
       "Warianty i strategie",
-      "Porównanie",
+      "Porównanie wariantów",
       "Cykl poprawek",
-      "Załączniki",
+      "Załączniki projektu",
       "Eksport i raport",
     ]);
   });
