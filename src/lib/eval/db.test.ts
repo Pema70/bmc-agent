@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   projectCreate: vi.fn(),
   llmAggregate: vi.fn(),
   llmCount: vi.fn(),
+  evalRunCount: vi.fn(),
   variantFindFirst: vi.fn(),
   proposalFindMany: vi.fn(),
 }));
@@ -16,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("@/lib/db/client", () => ({
   prisma: {
     user: { findUnique: mocks.userFindUnique },
-    evalRun: { findMany: mocks.evalRunFindMany, updateMany: mocks.evalRunUpdateMany, create: mocks.evalRunCreate, update: mocks.evalRunUpdate },
+    evalRun: { findMany: mocks.evalRunFindMany, updateMany: mocks.evalRunUpdateMany, create: mocks.evalRunCreate, update: mocks.evalRunUpdate, count: mocks.evalRunCount },
     project: { create: mocks.projectCreate },
     llmCallLog: { aggregate: mocks.llmAggregate, count: mocks.llmCount },
     bmcVariant: { findFirst: mocks.variantFindFirst },
@@ -81,7 +82,7 @@ describe("createEvalDb", () => {
     await db.createRun({
       seriesId: "S1", caseId: "BUILD-01", kind: "BUILD", repetition: 1, attempt: 1, provider: "google", model: "gemini-3.5-flash-lite",
       judgeModel: null, chatPromptVersion: "chat-v6", casesChecksum: "abc", maxOutputTokens: 2000, maxOutputTokensLong: 12000,
-      reasoning: null, costLimitUsd: 0.1, turnLimit: 8, projectId: "p1",
+      reasoning: null, costLimitUsd: 0.1, turnLimit: 8, projectId: "p1", architecture: "single",
     });
     expect(mocks.evalRunCreate.mock.calls[0][0].data).toMatchObject({ status: "RUNNING", architecture: "SINGLE", attempt: 1, reasoning: null });
   });
@@ -125,7 +126,7 @@ describe("createEvalDb", () => {
     const data = {
       seriesId: "S1", caseId: "BUILD-01", kind: "BUILD" as const, repetition: 1, attempt: 1, provider: "google", model: "gemini-3.8-flash",
       judgeModel: null, chatPromptVersion: "chat-v6", casesChecksum: "abc", maxOutputTokens: 8000, maxOutputTokensLong: 16000,
-      costLimitUsd: 0.1, turnLimit: 8, projectId: "p1",
+      costLimitUsd: 0.1, turnLimit: 8, projectId: "p1", architecture: "single" as const,
     };
 
     await createEvalDb().createRun({ ...data, reasoning: "low" });
@@ -134,6 +135,41 @@ describe("createEvalDb", () => {
     mocks.evalRunCreate.mockClear();
     await expect(createEvalDb().createRun({ ...data, reasoning: "bardzo-mocno" })).rejects.toThrow();
     expect(mocks.evalRunCreate).not.toHaveBeenCalled();
+  });
+
+  it("architektura: createRun zapisuje MULTI, listRuns filtruje po architekturze, a przebiegi innej architektury są liczone osobno", async () => {
+    mocks.evalRunCreate.mockResolvedValue({ id: "r3" });
+    mocks.evalRunFindMany.mockResolvedValue([]);
+    mocks.evalRunCount.mockResolvedValue(2);
+    const db = createEvalDb();
+    const data = {
+      seriesId: "S1", caseId: "BUILD-01", kind: "BUILD" as const, repetition: 1, attempt: 1, provider: "google", model: "gemini-3.5-flash-lite",
+      judgeModel: null, chatPromptVersion: "chat-v6", casesChecksum: "abc", maxOutputTokens: 8000, maxOutputTokensLong: 16000,
+      reasoning: null, costLimitUsd: 0.1, turnLimit: 8, projectId: "p1",
+    };
+
+    await db.createRun({ ...data, architecture: "multi" });
+    expect(mocks.evalRunCreate.mock.calls[0][0].data).toMatchObject({ architecture: "MULTI" });
+
+    await db.listRuns("S1", "multi");
+    expect(mocks.evalRunFindMany.mock.calls[0][0].where).toEqual({ seriesId: "S1", architecture: "MULTI" });
+    await db.listRuns("S1", "single");
+    expect(mocks.evalRunFindMany.mock.calls[1][0].where).toEqual({ seriesId: "S1", architecture: "SINGLE" });
+
+    expect(await db.countRunsOfOtherArchitecture("S1", "multi")).toBe(2);
+    expect(mocks.evalRunCount).toHaveBeenCalledWith({ where: { seriesId: "S1", architecture: { not: "MULTI" } } });
+  });
+
+  it("countAgentCalls liczy tylko wiersze multi_block_* w podanych projektach; bez projektów nie pyta bazy", async () => {
+    mocks.llmCount.mockResolvedValue(7);
+    const db = createEvalDb();
+
+    expect(await db.countAgentCalls(["p1", "p2"])).toBe(7);
+    expect(mocks.llmCount).toHaveBeenCalledWith({ where: { projectId: { in: ["p1", "p2"] }, operation: { startsWith: "multi_block_" } } });
+
+    mocks.llmCount.mockClear();
+    expect(await db.countAgentCalls([])).toBe(0);
+    expect(mocks.llmCount).not.toHaveBeenCalled();
   });
 
   it("listPendingProposalIds: tylko PENDING z wariantu projektu, od najstarszej", async () => {

@@ -17,7 +17,7 @@ const EXIT = { OK: 0, ERROR: 1, REFUSED: 2, STOPPED: 3, FATAL: 4 };
 
 const USAGE = [
   "Użycie: npm run eval -- --serie <ID> --przypadki <lista|minimalny|wszystkie> --modele <lista> [opcje]",
-  "  --powtorzenia N   --sedzia   --max-wyjscia N   --max-wyjscia-dlugie N   --przerwa-ms N   --powtorz-niewazne",
+  "  --powtorzenia N   --sedzia   --max-wyjscia N   --max-wyjscia-dlugie N   --przerwa-ms N   --powtorz-niewazne   --architektura single|multi",
   "  --wykonaj --max-koszt-usd X --max-tur N   (prawdziwy przebieg; bez --wykonaj jest tryb na sucho)",
   "Szczegóły: scripts/eval/README.md",
 ].join("\n");
@@ -44,13 +44,12 @@ async function main() {
     applyScriptLimitOverrides(process.env);
   }
 
-  const [{ createEvalDb }, { runEval }, { prepareChatTurnWithoutUserLimits }, { runAgentTurn }, config, proposals, evaluate, judge, impact, models, client] =
+  const [{ createEvalDb }, { runEval }, { prepareChatTurnWithoutUserLimits }, { runAgentTurn }, proposals, evaluate, judge, impact, models, client] =
     await Promise.all([
       load("lib/eval/db"),
       load("lib/eval/run-eval"),
       load("lib/ai/chat-agent-script"),
       load("lib/ai/agent-entry"),
-      load("lib/ai/config"),
       load("lib/db/proposals"),
       load("lib/ai/evaluate"),
       load("lib/ai/judge"),
@@ -72,18 +71,12 @@ async function main() {
     }
   });
 
-  // Tryb agenta sprawdzany raz, przed jakimkolwiek zapisem (zła wartość kończy skrypt błędem).
-  const agentMode = config.loadAgentMode(process.env);
-  if (agentMode === "multi") {
-    config.loadMultiLimits(process.env);
-  }
-
   const deps = {
     db: createEvalDb(),
     env: process.env,
     userEmail: process.env.EVAL_USER_EMAIL,
     prepareTurn: prepareChatTurnWithoutUserLimits,
-    runTurn: (turn, options) => runAgentTurn(turn, { ...options, mode: agentMode }),
+    runTurn: (turn, options) => runAgentTurn(turn, options),
     acceptProposal: proposals.acceptProposal,
     runEvaluation: evaluate.runEvaluation,
     runJudge: judge.runJudge,

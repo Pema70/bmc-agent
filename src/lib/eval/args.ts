@@ -6,6 +6,9 @@ import { isValidSeriesId } from "@/lib/eval/naming";
 // Argumenty skryptu ewaluacji (plan 10f, punkt 22). Tryb na sucho jest domyślny; prawdziwy przebieg wymaga `--wykonaj`
 // oraz jawnych bezpieczników `--max-koszt-usd` i `--max-tur` (bez wartości domyślnych).
 
+export const EVAL_ARCHITECTURES = ["single", "multi"] as const;
+export type EvalArchitecture = (typeof EVAL_ARCHITECTURES)[number];
+
 export type EvalConfig = {
   seriesId: string;
   caseIds: string[];
@@ -16,6 +19,8 @@ export type EvalConfig = {
   maxOutputTokensLong?: number;
   /** Poziom `reasoning` AI SDK dla modelu `chat`; `undefined` = domyślne myślenie modelu (provider-default). */
   reasoning?: ReasoningLevel;
+  /** Architektura agenta: `single` (wersja 1) albo `multi` (orkiestrator i agenci blokowi); zapisywana w `EvalRun.architecture`. */
+  architecture: EvalArchitecture;
   pauseMs: number;
   retryInvalid: boolean;
   execute: boolean;
@@ -33,6 +38,7 @@ const VALUE_FLAGS = [
   "--max-wyjscia",
   "--max-wyjscia-dlugie",
   "--reasoning",
+  "--architektura",
   "--przerwa-ms",
   "--max-koszt-usd",
   "--max-tur",
@@ -143,6 +149,16 @@ export function parseEvalArgs(argv: readonly string[], env: Record<string, strin
       errors.push(`--reasoning: dozwolone ${REASONING_LEVELS.join(", ")} albo provider-default (podano „${raw}”).`);
     }
   }
+  // Architektura pochodzi tylko z argumentu (domyślnie single): AGENT_MODE z procesu nie zmienia serii po cichu.
+  let architecture: EvalArchitecture = "single";
+  if (values.has("--architektura")) {
+    const raw = values.get("--architektura") ?? "";
+    if ((EVAL_ARCHITECTURES as readonly string[]).includes(raw)) {
+      architecture = raw as EvalArchitecture;
+    } else {
+      errors.push(`--architektura: dozwolone ${EVAL_ARCHITECTURES.join(", ")} (podano „${raw}”).`);
+    }
+  }
   const maxTurns = values.has("--max-tur") ? parseInteger(values.get("--max-tur") ?? "", "--max-tur", 1, 10_000, errors) : undefined;
 
   let maxCostUsd: number | undefined;
@@ -178,6 +194,7 @@ export function parseEvalArgs(argv: readonly string[], env: Record<string, strin
       maxOutputTokens,
       maxOutputTokensLong,
       reasoning,
+      architecture,
       pauseMs,
       retryInvalid: flags.has("--powtorz-niewazne"),
       execute,

@@ -1,11 +1,11 @@
-import { loadAiLimits } from "@/lib/ai/config";
+import { loadAiLimits, loadMultiLimits, type AgentMode } from "@/lib/ai/config";
 import type { ChatTurn, PrepareChatTurnInput, RunChatTurnResult } from "@/lib/ai/chat-agent";
 import type { prepareChatTurnWithoutUserLimits } from "@/lib/ai/chat-agent-script";
 import type { RunEvaluationContext, RunEvaluationResult } from "@/lib/ai/evaluate";
 import type { RunImpactContext, RunImpactResult } from "@/lib/ai/impact";
 import type { RunJudgeContext, RunJudgeResult } from "@/lib/ai/judge";
 import { PROMPT_VERSION } from "@/lib/ai/prompts/system";
-import type { EvalConfig } from "@/lib/eval/args";
+import type { EvalArchitecture, EvalConfig } from "@/lib/eval/args";
 import { RunBudget, type CostReading } from "@/lib/eval/budget";
 import {
   ALL_CASES,
@@ -60,11 +60,17 @@ export type NewRunData = {
   costLimitUsd: number;
   turnLimit: number;
   projectId: string;
+  architecture: EvalArchitecture;
 };
 
 export interface EvalDb {
   findUserIdByEmail(email: string): Promise<string | null>;
-  listRuns(seriesId: string): Promise<ExistingRun[]>;
+  /** Przebiegi serii tylko danej architektury (wznawianie liczy się osobno dla `single` i `multi`). */
+  listRuns(seriesId: string, architecture: EvalArchitecture): Promise<ExistingRun[]>;
+  /** Liczba przebiegów serii innej architektury niż podana (do odmowy mieszania architektur w jednej serii). */
+  countRunsOfOtherArchitecture(seriesId: string, architecture: EvalArchitecture): Promise<number>;
+  /** Liczba wywołań agentów blokowych (wiersze `LlmCallLog` `multi_block_*`) w projektach. */
+  countAgentCalls(projectIds: readonly string[]): Promise<number>;
   /** Oznacza wiersze `RUNNING` serii jako `STOPPED` z kodem `CRASHED` (aktualizacja własnych wierszy, bez kasowania). */
   stopStaleRuns(seriesId: string): Promise<number>;
   createProject(args: {
@@ -92,7 +98,7 @@ export type EvalDeps = {
   /** Adres konta pomiarowego (EVAL_USER_EMAIL); nigdy nie jest drukowany ani zapisywany. */
   userEmail: string | undefined;
   prepareTurn: (input: PrepareChatTurnInput) => ReturnType<typeof prepareChatTurnWithoutUserLimits>;
-  runTurn: (turn: ChatTurn, options: { signal?: AbortSignal }) => Promise<RunChatTurnResult>;
+  runTurn: (turn: ChatTurn, options: { signal?: AbortSignal; mode: AgentMode }) => Promise<RunChatTurnResult>;
   acceptProposal: (args: {
     projectId: string;
     variantId: string;
@@ -126,6 +132,8 @@ export type EvalSummary = {
   judgeSaved: number;
   judgeFailedCalls: number;
   judgeSkipped: number;
+  /** Wywołania agentów blokowych (`multi_block_*`) w projektach tego uruchomienia; tylko dla `multi`. */
+  agentCalls: number;
 };
 
 const DONE_STATUSES: readonly RunStatus[] = ["OK", "FAILED"];
@@ -148,6 +156,7 @@ function emptySummary(outcome: EvalSummary["outcome"], message?: string): EvalSu
     judgeSaved: 0,
     judgeFailedCalls: 0,
     judgeSkipped: 0,
+    agentCalls: 0,
   };
 }
 
@@ -241,6 +250,17 @@ function applyRunEnv(env: Record<string, string | undefined>, config: EvalConfig
   // Bez --reasoning myślenie jest domyślne modelu: zmienna z konfiguracji procesu nie może po cichu zmienić serii.
   if (config.reasoning) env.LLM_REASONING = config.reasoning;
   else delete env.LLM_REASONING;
+  // Architektura tylko z argumentu: AGENT_MODE z procesu jest nadpisywany (tryb trafia też jawnie do `runTurn`).
+  env.AGENT_MODE = agentModeOf(config);
+}
+
+function agentModeOf(config: EvalConfig): AgentMode {
+  return config.architecture;
+}
+
+function otherArchitectureMessage(config: EvalConfig, count: number): string {
+  const other = config.architecture === "multi" ? "single" : "multi";
+  return `Seria ${config.seriesId} ma już ${count} przebiegów architektury ${other}. Użyj osobnego --serie dla każdej architektury (nazwy projektów nie zawierają architektury).`;
 }
 
 export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalSummary> {
@@ -274,6 +294,7 @@ export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalS
       applyRunEnv(env, config, model);
       deps.checkModelConfig(env, "chat");
     }
+    if (config.architecture === "multi") loadMultiLimits(env);
     if (config.judge) deps.checkModelConfig(env, "judge");
   } catch (error) {
     const message = `Błędna konfiguracja modelu: ${error instanceof Error ? error.message : "nieznany błąd"}`;
@@ -287,15 +308,23 @@ export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalS
   const budget = new RunBudget({ maxCostUsd, maxTurns, readCost: () => db.readCost(createdProjectIds) });
   const summary = emptySummary("DONE");
 
+  const otherArchitectureRuns = await db.countRunsOfOtherArchitecture(config.seriesId, config.architecture);
+  if (otherArchitectureRuns > 0) {
+    const message = otherArchitectureMessage(config, otherArchitectureRuns);
+    log(message);
+    return emptySummary("REFUSED", message);
+  }
+
   const stale = await db.stopStaleRuns(config.seriesId);
   if (stale > 0) log(`Oznaczono ${stale} przerwanych przebiegów tej serii jako STOPPED (CRASHED).`);
-  const existing = await db.listRuns(config.seriesId);
+  const existing = await db.listRuns(config.seriesId, config.architecture);
   const checksum = casesChecksum();
   const state: { stop: StopInfo | null; fatal: string | null } = { stop: null, fatal: null };
 
   const finishSummary = async (): Promise<EvalSummary> => {
     summary.turns = budget.turns;
     summary.costUsd = (await db.readCost(createdProjectIds)).totalUsd;
+    if (config.architecture === "multi") summary.agentCalls = await db.countAgentCalls(createdProjectIds);
     if (state.fatal) {
       summary.outcome = "FATAL";
       summary.message = state.fatal;
@@ -307,6 +336,7 @@ export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalS
     log(
       `Podsumowanie: OK ${summary.counts.OK}, FAILED ${summary.counts.FAILED}, INVALID ${summary.counts.INVALID}, STOPPED ${summary.counts.STOPPED}, pominięto ${summary.skipped}; tury ${summary.turns}; koszt ${summary.costUsd.toFixed(6)} USD.`,
     );
+    if (config.architecture === "multi") log(`Architektura multi: wywołań agentów blokowych (multi_block_*) w tym uruchomieniu: ${summary.agentCalls}.`);
     if (summary.proposalsAccepted + summary.proposalsNotAccepted > 0) {
       log(`Propozycje agenta (BUILD): zaakceptowano ${summary.proposalsAccepted}, niezaakceptowano ${summary.proposalsNotAccepted}${formatReasons(summary.proposalsNotAcceptedReasons)}.`);
     }
@@ -361,6 +391,7 @@ export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalS
         costLimitUsd: maxCostUsd,
         turnLimit: maxTurns,
         projectId: project.projectId,
+        architecture: config.architecture,
       });
 
       const proposals: ProposalCounters = { accepted: 0, notAccepted: 0, reasons: {} };
@@ -420,6 +451,9 @@ export async function runEval(config: EvalConfig, deps: EvalDeps): Promise<EvalS
       if (state.stop) break;
     }
 
+    if (config.architecture === "multi") {
+      log(`  wywołań agentów blokowych w projekcie ${describeUnit(unit)}: ${await db.countAgentCalls([project.projectId])}`);
+    }
     if (!state.stop && !state.fatal && config.pauseMs > 0) await deps.sleep(config.pauseMs);
   }
 
@@ -479,7 +513,7 @@ async function chatTurn(ctx: CaseContext, text: string): Promise<CaseResult | nu
 
   let finishedResult;
   try {
-    const turn = await deps.runTurn(prepared.turn, { signal: deps.signal });
+    const turn = await deps.runTurn(prepared.turn, { signal: deps.signal, mode: agentModeOf(ctx.config) });
     await drain(turn.stream);
     finishedResult = await turn.finished;
   } catch (error) {
@@ -735,7 +769,8 @@ async function dryRun(
   {
     const { log, db, env } = deps;
     const summary = emptySummary("DRY_RUN");
-    const existing = await db.listRuns(config.seriesId);
+    const existing = await db.listRuns(config.seriesId, config.architecture);
+    const otherArchitectureRuns = await db.countRunsOfOtherArchitecture(config.seriesId, config.architecture);
     const judgeModel = env.JUDGE_MODEL;
     const limitsEnv = { ...env };
     if (config.reasoning) limitsEnv.LLM_REASONING = config.reasoning;
@@ -764,6 +799,17 @@ async function dryRun(
     log(`Seria: ${config.seriesId}; modele: ${config.models.join(", ")}; sędzia: ${config.judge ? (judgeModel ?? "brak JUDGE_MODEL") : "wyłączony"}`);
     log(`Limity wyjścia: ${limits.maxOutputTokens} (czat), ${limits.maxOutputTokensLong} (długie); kroków na turę: ${limits.maxSteps}`);
     log(`Myślenie (reasoning): ${limits.reasoning ?? "domyślne modelu (provider-default)"}`);
+    log(`Architektura: ${config.architecture}${config.architecture === "multi" ? " (szacunek kosztu ×3 i +3 wywołania agentów na turę: niezmierzony)" : ""}`);
+    if (otherArchitectureRuns > 0) {
+      log(`OSTRZEŻENIE: ${otherArchitectureMessage(config, otherArchitectureRuns)} Prawdziwy przebieg (--wykonaj) zostanie odrzucony.`);
+    }
+    if (config.architecture === "multi") {
+      try {
+        loadMultiLimits(env);
+      } catch (error) {
+        log(`OSTRZEŻENIE: konfiguracja multi: ${error instanceof Error ? error.message : "nieznany błąd"}`);
+      }
+    }
     log(`Powtórzenia: ${config.repetitions}; przypadki: ${config.caseIds.join(", ")}`);
 
     const total = { turnsMin: 0, turnsMax: 0, callsMin: 0, callsMax: 0, costMin: 0 as number | null, costMax: 0 as number | null };
@@ -779,7 +825,7 @@ async function dryRun(
       const unitMax = { turns: 0, calls: 0, cost: 0 as number | null };
       for (const def of unit.cases) {
         for (const [bucket, continuations] of [[unitMin, 0], [unitMax, def.kind === "BUILD" ? BUILD_MAX_CONTINUATIONS : 0]] as const) {
-          const estimate = estimateRun(def, unit.model, { judge: config.judge, judgeModel, continuations });
+          const estimate = estimateRun(def, unit.model, { judge: config.judge, judgeModel, continuations, architecture: config.architecture });
           bucket.turns += estimate.turns;
           bucket.calls += estimate.calls;
           bucket.cost = bucket.cost === null || estimate.costUsd === null ? null : bucket.cost + estimate.costUsd;

@@ -62,6 +62,12 @@ describe("anonimizacja projektów pomiarowych (nazwa i opis widoczne dla czatu i
     expect(normalizeForMatch(EVAL_PROJECT_DESCRIPTION)).not.toMatch(/test|pomiar|ewaluac|serii|przyklad/);
   });
 
+  it("nazwa projektu nie zawiera architektury: osobne --serie dla single i multi (README)", () => {
+    const name = buildEvalProjectName({ seriesId: "S1", caseId: "BUILD-01", repetition: 1 });
+    expect(name).toBe("EV-S1-BUILD-01-p1");
+    expect(name.toLowerCase()).not.toMatch(/single|multi/);
+  });
+
   it("nazwa projektu zawiera tylko identyfikator serii i przypadku, powtórzenie i próbę", () => {
     expect(buildEvalProjectName({ seriesId: "PILOT-1", caseId: "BUILD-03", repetition: 1 })).toBe("EV-PILOT-1-BUILD-03-p1");
     expect(buildEvalProjectName({ seriesId: "PILOT-1", caseId: "BUILD-03", repetition: 2, attempt: 2 })).toBe("EV-PILOT-1-BUILD-03-p2-a2");
