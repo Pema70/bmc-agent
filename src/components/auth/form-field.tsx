@@ -23,7 +23,7 @@ export function FormField({
 
   return (
     <div className="flex flex-col gap-1">
-      <label htmlFor={name} className="text-sm font-medium">
+      <label htmlFor={name} className="text-sm font-bold">
         {label}
       </label>
       <input
@@ -35,7 +35,7 @@ export function FormField({
         defaultValue={defaultValue}
         aria-invalid={error ? true : undefined}
         aria-describedby={describedBy}
-        className="rounded-lg border border-border bg-surface px-3 py-2 text-text outline-none focus:border-ring aria-invalid:border-danger"
+        className="min-h-11 rounded-xl border border-border bg-surface px-3 py-2 text-text outline-none focus:border-ring focus:ring-2 focus:ring-ring/30 aria-invalid:border-danger"
       />
       {error ? (
         <p id={`${name}-error`} className="text-sm text-danger">

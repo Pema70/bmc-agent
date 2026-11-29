@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
 import { useState, useTransition, type FormEvent } from "react";
 import { FormField } from "@/components/auth/form-field";
+import { Button } from "@/components/ui/button";
 
 export function LoginForm() {
   const router = useRouter();
@@ -36,22 +37,18 @@ export function LoginForm() {
       <FormField label="Hasło" name="password" type="password" autoComplete="current-password" required />
 
       {error ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="rounded-xl border border-high-border bg-high-bg px-3 py-2 text-sm text-high-fg">
           {error}
         </p>
       ) : null}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-cta px-4 py-2 font-bold disabled:opacity-60"
-      >
+      <Button type="submit" disabled={pending} className="min-h-11">
         {pending ? "Logowanie…" : "Zaloguj się"}
-      </button>
+      </Button>
 
       <p className="text-sm text-muted">
         Nie masz konta?{" "}
-        <Link href="/rejestracja" className="font-medium underline">
+        <Link href="/rejestracja" className="font-bold underline">
           Zarejestruj się
         </Link>
       </p>
