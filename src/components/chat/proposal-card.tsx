@@ -34,7 +34,7 @@ function describeProposalSource(proposal: ProposalView): string | null {
 }
 
 const buttonClass =
-  "rounded-lg border border-border px-2 py-1 text-xs font-bold hover:bg-tint disabled:opacity-50";
+  "min-h-9 cursor-pointer rounded-xl border border-border px-3 py-1 text-xs font-bold hover:bg-tint disabled:cursor-not-allowed disabled:opacity-50";
 
 export function ProposalCard({ proposal, status, compact = false }: ProposalCardProps) {
   const workspace = useVariantWorkspace();
@@ -59,10 +59,10 @@ export function ProposalCard({ proposal, status, compact = false }: ProposalCard
   // Wszystkie treści (uzasadnienie, before, after) to zwykły tekst: węzły tekstowe React, bez HTML.
   return (
     <div
-      className={`flex flex-col gap-2 rounded-xl border-2 p-2 text-sm ${ staleReason ? "border-border bg-tint" : "border-ai-border bg-ai-bg" }`}
+      className={`flex flex-col gap-2.5 rounded-2xl border-2 p-3 text-[0.9375rem] shadow-md shadow-black/20 ${ staleReason ? "border-border bg-tint" : "border-ai-border bg-ai-bg" }`}
     >
       <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="rounded border border-ai-border bg-ai-bg px-1.5 py-0.5 font-semibold text-ai-fg">Propozycja AI</span>
+        <span className="rounded-full border border-ai-border bg-ai-bg px-2 py-0.5 font-bold text-ai-fg">Propozycja AI</span>
         <span className="font-medium">{PROPOSAL_OPERATION_LABELS[proposal.operation]}</span>
         {compact ? null : (
           <span className="text-muted">w bloku: {BLOCK_INFO[proposal.blockKey].label}</span>

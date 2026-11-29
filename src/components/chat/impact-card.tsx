@@ -9,7 +9,7 @@ import type { ImpactListItem } from "@/lib/db/impact";
 type State = { status: "loading" } | { status: "error"; message: string } | { status: "ready"; item: ImpactListItem };
 
 const buttonClass =
-  "rounded-lg border border-border px-2 py-1 text-xs font-bold hover:bg-tint";
+  "min-h-9 cursor-pointer rounded-xl border border-border px-3 py-1 text-xs font-bold hover:bg-tint";
 
 /**
  * Karta wyniku analizy wpływu w czacie. Dane czytamy z bazy po identyfikatorze zwróconym przez narzędzie
@@ -64,8 +64,8 @@ export function ImpactCard({
   const available = impact?.items.some((item) => item.ok && item.analysis.id === analysis.id) ?? false;
 
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
-      <span className="font-semibold">Analiza wpływu zmiany</span>
+    <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-3.5 shadow-md shadow-black/20">
+      <span className="font-display text-base font-bold">Analiza wpływu zmiany</span>
       <ImpactNotice />
       <ImpactResult analysis={analysis} currentVersion={impact?.currentVersion ?? analysis.variantVersion} />
       {impact && available ? (

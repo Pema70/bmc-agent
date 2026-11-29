@@ -10,7 +10,8 @@ import { ImpactCard } from "@/components/chat/impact-card";
 import { ProposalCard } from "@/components/chat/proposal-card";
 import { CHAT_MESSAGE_MAX_CHARS, type ChatUIMessage } from "@/lib/schemas/chat";
 import type { ProposalView } from "@/lib/schemas/proposal";
-import { collectConsultProposals, consultIndicatorText } from "@/lib/ui/consult-progress";
+import { ConsultIndicator, TypingIndicator } from "@/components/chat/pending-indicators";
+import { CONSULT_CHOOSING_LABEL, collectConsultProposals, consultIndicatorText } from "@/lib/ui/consult-progress";
 
 type AgentChatProps = {
   projectId: string;
@@ -173,12 +174,12 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
             key={message.id}
             className={
               message.role === "user"
-                ? "ml-6 rounded-lg bg-tint px-3 py-2"
-                : "mr-6 rounded-lg border border-border px-3 py-2"
+                ? "ml-8 rounded-2xl rounded-br-md border border-primary-from/40 bg-tint px-4 py-2.5"
+                : "mr-8 rounded-2xl rounded-bl-md border border-border bg-surface px-4 py-2.5 shadow-md shadow-black/20"
             }
           >
-            <p className="mb-1 text-xs font-medium text-muted">{message.role === "user" ? "Ty" : "Agent"}</p>
-            <div className="flex flex-col gap-2 text-sm">
+            <p className="mb-1 text-xs font-bold tracking-wide text-muted">{message.role === "user" ? "Ty" : "Agent"}</p>
+            <div className="flex flex-col gap-2 text-[0.9375rem] leading-relaxed">
               {message.parts.map((part, index) => {
                 if (part.type === "text") {
                   // Zwykły tekst (węzeł tekstowy React), bez HTML i Markdown.
@@ -201,7 +202,7 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
                                   key={answer}
                                   type="button"
                                   onClick={() => send(answer)}
-                                  className="rounded-lg border border-border px-2 py-1 text-xs hover:bg-tint"
+                                  className="min-h-9 cursor-pointer rounded-full border border-primary-from/50 bg-tint px-3 py-1.5 text-xs font-bold hover:border-primary-from hover:shadow-[0_0_0_3px_rgba(125,178,255,0.16)]"
                                 >
                                   {answer}
                                 </button>
@@ -217,11 +218,7 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
                         </p>
                       );
                     default:
-                      return (
-                        <p key={index} className="text-muted">
-                          Agent formułuje pytanie…
-                        </p>
-                      );
+                      return <TypingIndicator key={index} text="Agent formułuje pytanie…" />;
                   }
                 }
                 if (part.type === "tool-propose_block_change") {
@@ -244,11 +241,7 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
                         </p>
                       );
                     default:
-                      return (
-                        <p key={index} className="text-muted">
-                          Agent przygotowuje propozycję…
-                        </p>
-                      );
+                      return <TypingIndicator key={index} text="Agent przygotowuje propozycję…" />;
                   }
                 }
                 if (part.type === "tool-evaluate_bmc") {
@@ -270,11 +263,7 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
                         </p>
                       );
                     default:
-                      return (
-                        <p key={index} className="text-muted">
-                          Oceniam model…
-                        </p>
-                      );
+                      return <TypingIndicator key={index} text="Oceniam model…" />;
                   }
                 }
                 if (part.type === "tool-read_attachment") {
@@ -320,11 +309,7 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
                         </p>
                       );
                     default:
-                      return (
-                        <p key={index} className="text-muted">
-                          Analizuję wpływ zmiany…
-                        </p>
-                      );
+                      return <TypingIndicator key={index} text="Analizuję wpływ zmiany…" />;
                   }
                 }
                 if (part.type === "tool-consult_block_agents") {
@@ -351,9 +336,11 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
                     default:
                       // Wskaźnik postępu (region aria-live listy wiadomości); zastępują go karty po output-available.
                       return (
-                        <p key={index} className="text-muted">
-                          {consultIndicatorText(part.state, part.input)}
-                        </p>
+                        <ConsultIndicator
+                          key={index}
+                          text={consultIndicatorText(part.state, part.input)}
+                          showHint={consultIndicatorText(part.state, part.input) !== CONSULT_CHOOSING_LABEL}
+                        />
                       );
                   }
                 }
@@ -363,9 +350,9 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
           </article>
         ))}
 
-        {status === "submitted" ? <p className="text-sm text-muted">Agent pisze…</p> : null}
+        {status === "submitted" ? <TypingIndicator text="Agent pisze…" /> : null}
         {errorMessage ? (
-          <p role="alert" className="rounded-lg border border-danger px-3 py-2 text-sm text-danger">
+          <p role="alert" className="rounded-xl border border-high-border bg-high-bg px-3 py-2 text-sm text-high-fg">
             {errorMessage}
           </p>
         ) : null}
@@ -383,14 +370,14 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
           maxLength={CHAT_MESSAGE_MAX_CHARS}
           rows={3}
           placeholder="Napisz do agenta… (Enter wysyła, Shift+Enter nowa linia)"
-          className="w-full resize-none rounded-lg border border-border bg-surface px-2 py-1 text-sm text-text outline-none focus:border-ring"
+          className="w-full resize-none rounded-xl border border-border bg-surface px-3 py-2 text-[0.9375rem] text-text outline-none focus:border-ring focus:ring-2 focus:ring-ring/30"
         />
         <div className="flex justify-end gap-2">
           {busy ? (
             <button
               type="button"
               onClick={() => void stop()}
-              className="rounded-lg border border-border px-3 py-1 text-sm hover:bg-tint"
+              className="min-h-9 cursor-pointer rounded-xl border border-border px-4 py-1 text-sm font-bold hover:bg-tint"
             >
               Zatrzymaj
             </button>
@@ -398,7 +385,7 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
           <button
             type="submit"
             disabled={busy || input.trim().length === 0}
-            className="rounded-lg bg-cta px-3 py-1 text-sm font-bold disabled:opacity-50"
+            className="min-h-9 cursor-pointer rounded-xl bg-cta px-4 py-1 text-sm font-bold hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
           >
             Wyślij
           </button>
