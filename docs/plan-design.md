@@ -243,7 +243,7 @@ Plan zaakceptowany 2026-11-25: **D1 do D12 zgodnie z rekomendacjami, z jedną zm
 - **Oznaczenie AI jest pomarańczowe i zawsze ma etykietę tekstową „AI”** (propozycje, „Propozycja AI”, „Strategia AI”); kolor nigdy nie jest jedyną informacją (pomarańcz jest bliski koralowi akcentu i bursztynowi „wpływ średni”).
 - Po #56: `npm run build` przechodzi, konsola w `npm run dev` jest czysta (potwierdzone przez właściciela).
 
-**Dopracowanie wyglądu zrobione (2026-11-29):** PR #76 (pasek wariantów nad płótnem), PR #77 (D3: czat, karty, wskaźnik oczekiwania agentów), PR D4 (pozostałe strony) razem z tą aktualizacją dokumentacji (D5 bez osobnego PR-a); szczegóły w punkcie 7 „Zmian po akceptacji”. Wpis w `docs/zadania.md` zamknięty po zmergowaniu D4 i obejrzeniu stron w przeglądarce.
+**Dopracowanie wyglądu zrobione (2026-11-29):** PR #76 (pasek wariantów nad płótnem), PR #77 (D3: czat, karty, wskaźnik oczekiwania agentów), PR D4 (pozostałe strony) razem z tą aktualizacją dokumentacji (D5 bez osobnego PR-a); szczegóły w punkcie 7 „Zmian po akceptacji”. PR #78 zawiera też pełne nazwy przycisków paska i zwijanie czatu przy otwieraniu paneli (czat zostaje zamontowany, stan w `?czat=`). Wygląd i zwijanie czatu sprawdzone w przeglądarce przez właściciela; wpis w `docs/zadania.md` zamknięty (status: zrobione).
 
 **Nie zmieniało się (pomiary kroków 10 i 11 pozostają porównywalne):** prompty i ich wersje, opisy narzędzi agenta, schematy Zod wyników AI, logika wywołań modelu, schemat bazy, zależności (poza dodaną czcionką jako plik w repozytorium).
 
