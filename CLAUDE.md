@@ -33,7 +33,7 @@ npx --no-install prisma migrate dev     # migracje (potem: npx --no-install pris
 
 `npm install` uruchamia `postinstall` (`prisma generate`). Prisma 7 nie generuje klienta po `migrate dev`, więc po migracji uruchom `prisma generate` ręcznie. Wygenerowany klient (`src/generated/prisma`) jest w `.gitignore`.
 
-Przed otwarciem PR muszą przechodzić: `lint`, `typecheck`, `test`, `build`.
+Przed otwarciem PR muszą przechodzić: `lint`, `typecheck`, `test`, `build` oraz `node --check scripts/eval/run.mjs` (skrypt ewaluacji nie jest objęty typecheckiem ani testami, więc błąd składni wyszedłby dopiero przy uruchomieniu).
 
 ## Workflow (obowiązkowo)
 
