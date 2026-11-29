@@ -16,13 +16,14 @@ type VariantSwitcherProps = {
   currentId: string;
 };
 
-const cardBase = "flex h-full flex-col gap-1 rounded-md border-2 p-3 text-sm";
+const cardBase = "flex h-full flex-col gap-1 rounded-xl border-2 px-3 py-2 text-sm";
 const badgeClass =
-  "rounded border border-border px-1.5 py-0.5 text-xs font-semibold text-muted";
+  "rounded border border-border px-1.5 py-0.5 text-xs font-bold text-muted";
 
 /**
- * Lista wariantów projektu. Zmiana wariantu przemontowuje płótno, więc przy niezapisanych zmianach (dirty z
- * VariantWorkspaceProvider) przełączenie jest zablokowane. VIEWER nie ma edytora, więc dostaje zwykłe linki.
+ * Pasek wariantów nad płótnem: jeden rząd zwartych kart, przewijany poziomo. Zmiana wariantu przemontowuje płótno, więc przy
+ * niezapisanych zmianach (dirty z VariantWorkspaceProvider) przełączenie jest zablokowane. VIEWER nie ma edytora, więc dostaje
+ * zwykłe linki. Link zachowuje otwarty pasek (`?pasek=1`) i przewija okno na górę, żeby od razu widać było pasek i całe płótno.
  * Wszystkie teksty (także nazwy wariantów, które pisze użytkownik i model) to węzły tekstowe React.
  */
 export function VariantSwitcher({ projectId, variants, currentId }: VariantSwitcherProps) {
@@ -36,14 +37,14 @@ export function VariantSwitcher({ projectId, variants, currentId }: VariantSwitc
           {blockReason}
         </p>
       ) : null}
-      <ul className="flex flex-wrap gap-2">
+      <ul className="flex flex-nowrap gap-2 overflow-x-auto pb-1 [scrollbar-width:thin]">
         {sortVariants(variants).map((variant) => {
           const current = variant.id === currentId;
           const badges = variantBadges(variant);
           const content = (
             <>
               <span className="flex flex-wrap items-center gap-1.5">
-                <span className="min-w-0 break-words font-medium">{variant.name}</span>
+                <span className="min-w-0 font-bold break-words">{variant.name}</span>
                 {badges.map((badge) => (
                   <span key={badge} className={badgeClass}>
                     {badge}
@@ -52,31 +53,26 @@ export function VariantSwitcher({ projectId, variants, currentId }: VariantSwitc
                 {current ? <span className={badgeClass}>Otwarty</span> : null}
               </span>
               <span className="text-xs text-muted">
-                Wersja {variant.version} · zmieniono {variant.updatedLabel}
+                Wersja {variant.version}
                 {variant.entryCount !== null ? ` · wpisów: ${variant.entryCount}` : ""}
               </span>
             </>
           );
 
           return (
-            <li key={variant.id} className="min-w-0 basis-56 flex-1">
+            <li key={variant.id} className="w-56 shrink-0 sm:w-60">
               {current ? (
-                <div
-                  aria-current="true"
-                  className={`${cardBase} border-ring bg-tint`}
-                >
+                <div aria-current="true" className={`${cardBase} border-ring bg-tint`}>
                   {content}
                 </div>
               ) : blockReason ? (
-                <div
-                  aria-disabled="true"
-                  className={`${cardBase} border-dashed border-border opacity-60`}
-                >
+                <div aria-disabled="true" className={`${cardBase} border-dashed border-border opacity-60`}>
                   {content}
                 </div>
               ) : (
                 <Link
-                  href={variantHref(projectId, variant)}
+                  href={variantHref(projectId, variant, { strip: true })}
+                  onClick={() => window.scrollTo({ top: 0 })}
                   className={`${cardBase} border-border hover:bg-tint`}
                 >
                   {content}

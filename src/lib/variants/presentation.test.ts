@@ -63,6 +63,12 @@ describe("variantHref", () => {
     expect(variantHref("p1", { id: "v2", isMain: false })).toBe("/projekty/p1?wariant=v2");
     expect(variantHref("p1", { id: "a&b=c", isMain: false })).toBe("/projekty/p1?wariant=a%26b%3Dc");
   });
+
+  it("z opcją strip zachowuje otwarty pasek wariantów (?pasek=1)", () => {
+    expect(variantHref("p1", { id: "v1", isMain: true }, { strip: true })).toBe("/projekty/p1?pasek=1");
+    expect(variantHref("p1", { id: "v2", isMain: false }, { strip: true })).toBe("/projekty/p1?wariant=v2&pasek=1");
+    expect(variantHref("p1", { id: "v2", isMain: false }, { strip: false })).toBe("/projekty/p1?wariant=v2");
+  });
 });
 
 describe("pendingProposalsPhrase", () => {

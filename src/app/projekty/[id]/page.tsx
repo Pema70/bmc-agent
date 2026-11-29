@@ -34,7 +34,7 @@ import { listStrategyGenerationsForVariant } from "@/lib/db/strategies";
 import { getVariantDetails, listVariants } from "@/lib/db/variants";
 import { VariantId } from "@/lib/schemas/bmc";
 import { MAX_REFINEMENT_ROUNDS } from "@/lib/schemas/refinement";
-import { availablePanels, parseChatParam, parsePanelParam } from "@/lib/ui/panels";
+import { availablePanels, parseChatParam, parsePanelParam, parseStripParam } from "@/lib/ui/panels";
 import { PROJECT_ROLE_LABELS } from "@/lib/schemas/project";
 import type { ProposalItem } from "@/lib/schemas/proposal";
 import { toVariantSummary } from "@/lib/variants/presentation";
@@ -61,10 +61,10 @@ export default async function ProjectPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ wariant?: string | string[]; panel?: string | string[]; czat?: string | string[] }>;
+  searchParams: Promise<{ wariant?: string | string[]; panel?: string | string[]; czat?: string | string[]; pasek?: string | string[] }>;
 }) {
   const { id } = await params;
-  const { wariant, panel, czat } = await searchParams;
+  const { wariant, panel, czat, pasek } = await searchParams;
   const access = await requireProjectRole(id, "VIEWER");
   if (!access.ok) {
     notFound();
@@ -164,6 +164,7 @@ export default async function ProjectPage({
   const available = availablePanels({ hasVariant: variant !== null, canEditCanvas });
   const initialPanel = parsePanelParam(panel, available);
   const initialChatOpen = parseChatParam(czat);
+  const initialVariantStrip = parseStripParam(pasek);
   const chatKind = chatMessages && variant ? "chat" : variant && canEditCanvas ? "notice" : "none";
   const chatNode =
     chatMessages && variant ? (
@@ -210,7 +211,6 @@ export default async function ProjectPage({
           wplyw: <ImpactPanel />,
           warianty: (
             <>
-              <VariantSwitcher key="przelacznik" projectId={access.projectId} variants={variantSummaries} currentId={variant.id} />
               <VariantActions
                 key="akcje"
                 projectId={access.projectId}
@@ -305,11 +305,15 @@ export default async function ProjectPage({
               ? { name: variant.name, isMain: variant.isMain, fromStrategy: variant.origin === "AI_STRATEGY", version: variant.version }
               : null
           }
+          variantStrip={
+            variant ? <VariantSwitcher projectId={access.projectId} variants={variantSummaries} currentId={variant.id} /> : undefined
+          }
           canvas={canvasNode}
           chatKind={chatKind}
           chat={chatNode}
           panels={panels}
           initialPanel={initialPanel}
+          initialVariantStrip={initialVariantStrip}
           initialChatOpen={initialChatOpen}
           badgeData={{
             evaluation: { hasAny: evaluations.length > 0, latestVersion: latestEvaluationVersion },

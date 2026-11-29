@@ -26,6 +26,8 @@ export type ProjectShellProps = {
   header: ReactNode;
   /** Bieżący wariant (nazwa i znaczniki) albo null, gdy projekt nie ma wariantu. */
   variant: { name: string; isMain: boolean; fromStrategy: boolean; version: number } | null;
+  /** Pasek wariantów nad płótnem (lista kart); zamontowany zawsze, rozwijany przyciskiem „Zmień wariant”. */
+  variantStrip?: ReactNode;
   canvas: ReactNode;
   /** „chat” = czat agenta, „notice” = komunikat zamiast czatu (wariant niegłówny), „none” = brak sekcji czatu. */
   chatKind: "chat" | "notice" | "none";
@@ -33,6 +35,8 @@ export type ProjectShellProps = {
   /** Zawartość paneli; klucz = dozwolony panel. Wszystkie są zamontowane przez cały czas (nieaktywne mają `hidden`). */
   panels: Partial<Record<PanelId, ReactNode>>;
   initialPanel: PanelId | null;
+  /** `?pasek=1`: pasek wariantów rozwinięty po wczytaniu (np. po zmianie wariantu). */
+  initialVariantStrip?: boolean;
   /** Jawne ustawienie z adresu (`?czat=`) albo null: wtedy czat jest rozwinięty od szerokości `lg`. */
   initialChatOpen: boolean | null;
   badgeData: Pick<ToolbarBadgeInput, "evaluation" | "variantCount" | "refinement" | "attachments">;
@@ -57,7 +61,7 @@ const isWideOnServer = (): boolean => true;
  * do routera Next, co przy trwającym odświeżeniu danych serwera (po zapisie, akceptacji) kończyło się w konsoli błędem Reacta
  * „called use() to suspend in a previous render but did not call use()”. Stan historii (`history.state`) zostaje bez zmian.
  */
-function syncUrl(update: { panel?: PanelId | null; chat?: boolean | null }): void {
+function syncUrl(update: { panel?: PanelId | null; chat?: boolean | null; strip?: boolean }): void {
   try {
     const url = `${window.location.pathname}${withUiParams(window.location.search, update)}${window.location.hash}`;
     History.prototype.replaceState.call(window.history, window.history.state, "", url);
@@ -75,11 +79,13 @@ function syncUrl(update: { panel?: PanelId | null; chat?: boolean | null }): voi
 export function ProjectShell({
   header,
   variant,
+  variantStrip,
   canvas,
   chatKind,
   chat,
   panels,
   initialPanel,
+  initialVariantStrip = false,
   initialChatOpen,
   badgeData,
   footer,
@@ -87,6 +93,7 @@ export function ProjectShell({
   const workspace = useOptionalVariantWorkspace();
   const impact = useOptionalImpact();
   const [panel, setPanel] = useState<PanelId | null>(initialPanel);
+  const [stripOpen, setStripOpen] = useState(initialVariantStrip && variantStrip !== undefined);
   const [chatChoice, setChatChoice] = useState<boolean | null>(initialChatOpen);
   const wide = useSyncExternalStore(subscribeWide, isWide, isWideOnServer);
   const chatOpen = chatChoice ?? wide;
@@ -119,6 +126,12 @@ export function ProjectShell({
       });
     }
   }, []);
+
+  function toggleStrip() {
+    const next = !stripOpen;
+    setStripOpen(next);
+    syncUrl({ strip: next });
+  }
 
   function toggleChat() {
     const next = !chatOpen;
@@ -221,12 +234,34 @@ export function ProjectShell({
             <span className="text-sm text-muted">
               wersja {currentVersion} · {workspace?.dirty ? "są niezapisane zmiany" : "zapisany stan"}
             </span>
-            {available.includes("warianty") ? (
-              <Button variant="secondary" size="sm" onClick={() => openPanel("warianty", true)}>
+            {variantStrip !== undefined ? (
+              <Button
+                variant="secondary"
+                size="sm"
+                aria-expanded={stripOpen}
+                aria-controls="variant-strip"
+                onClick={toggleStrip}
+              >
                 Zmień wariant
               </Button>
             ) : null}
+            {available.includes("warianty") ? (
+              <Button variant="secondary" size="sm" onClick={() => openPanel("warianty", true)}>
+                Akcje i strategie
+              </Button>
+            ) : null}
           </div>
+        ) : null}
+
+        {variantStrip !== undefined ? (
+          <section
+            id="variant-strip"
+            aria-label="Wybór wariantu"
+            hidden={!stripOpen}
+            className="rounded-2xl border bg-surface p-3 shadow-lg shadow-black/30"
+          >
+            {variantStrip}
+          </section>
         ) : null}
 
         <div id="canvas-region" aria-label="Płótno modelu biznesowego">

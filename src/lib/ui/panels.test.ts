@@ -8,6 +8,7 @@ import {
   nextToolbarIndex,
   parseChatParam,
   parsePanelParam,
+  parseStripParam,
   pendingProposalsText,
   toolbarBadges,
   withUiParams,
@@ -42,6 +43,21 @@ describe("parsePanelParam", () => {
     expect(parsePanelParam("OCENA", all)).toBeNull();
     expect(parsePanelParam("poprawki", availablePanels({ hasVariant: true, canEditCanvas: false }))).toBeNull();
     expect(parsePanelParam("ocena", ["zalaczniki"])).toBeNull();
+  });
+});
+
+describe("pasek wariantów w adresie (?pasek=1)", () => {
+  it("tylko „1” rozwija pasek; obce wartości i powtórzony parametr to brak", () => {
+    expect(parseStripParam("1")).toBe(true);
+    expect(parseStripParam("0")).toBe(false);
+    expect(parseStripParam(["1", "1"])).toBe(false);
+    expect(parseStripParam(undefined)).toBe(false);
+  });
+
+  it("withUiParams ustawia i usuwa pasek, zachowując wariant i panel", () => {
+    expect(withUiParams("?wariant=v2&panel=ocena", { strip: true })).toBe("?wariant=v2&panel=ocena&pasek=1");
+    expect(withUiParams("?wariant=v2&pasek=1", { strip: false })).toBe("?wariant=v2");
+    expect(withUiParams("?pasek=1", { panel: "ocena" })).toBe("?pasek=1&panel=ocena");
   });
 });
 

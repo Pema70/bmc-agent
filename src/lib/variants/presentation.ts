@@ -69,9 +69,21 @@ export function switchBlockReason(dirty: boolean): string | null {
 }
 
 /** Adres wariantu: główny ma adres bez parametru, pozostałe ?wariant=<id>. */
-export function variantHref(projectId: string, variant: Pick<VariantSummary, "id" | "isMain">): string {
+export function variantHref(
+  projectId: string,
+  variant: Pick<VariantSummary, "id" | "isMain">,
+  options: { strip?: boolean } = {},
+): string {
   const base = `/projekty/${projectId}`;
-  return variant.isMain ? base : `${base}?wariant=${encodeURIComponent(variant.id)}`;
+  const params: string[] = [];
+  if (!variant.isMain) {
+    params.push(`wariant=${encodeURIComponent(variant.id)}`);
+  }
+  if (options.strip) {
+    // Pasek wariantów nad płótnem zostaje otwarty po zmianie wariantu (`?pasek=1`).
+    params.push("pasek=1");
+  }
+  return params.length > 0 ? `${base}?${params.join("&")}` : base;
 }
 
 /** „1 oczekującą propozycję”, „2 oczekujące propozycje”, „5 oczekujących propozycji” (dopełniacz/biernik po polsku). */

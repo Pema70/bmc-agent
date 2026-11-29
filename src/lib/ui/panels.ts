@@ -66,9 +66,24 @@ export function parseChatParam(value: string | string[] | undefined): boolean | 
   return null;
 }
 
+/** `?pasek=1`: pasek wariantów nad płótnem jest rozwinięty (po zmianie wariantu zostaje otwarty). Inne wartości to brak. */
+export function parseStripParam(value: string | string[] | undefined): boolean {
+  return value === "1";
+}
+
 /** Nowy ciąg zapytania adresu z zachowaniem innych parametrów (np. `wariant`). Zwraca „” albo ciąg zaczynający się od „?”. */
-export function withUiParams(search: string, update: { panel?: PanelId | null; chat?: boolean | null }): string {
+export function withUiParams(
+  search: string,
+  update: { panel?: PanelId | null; chat?: boolean | null; strip?: boolean },
+): string {
   const params = new URLSearchParams(search);
+  if ("strip" in update) {
+    if (update.strip) {
+      params.set("pasek", "1");
+    } else {
+      params.delete("pasek");
+    }
+  }
   if ("panel" in update) {
     if (update.panel) {
       params.set("panel", update.panel);
