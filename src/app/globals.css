@@ -166,6 +166,69 @@ h3 {
   outline-offset: 2px;
 }
 
+/* Wskaźnik oczekiwania w czacie: kropki w koralu (akcent) i pasek z odblaskiem; ozdobne, aria-hidden w komponencie. */
+@keyframes consult-dot {
+  0%,
+  80%,
+  100% {
+    opacity: 0.3;
+    transform: scale(0.75);
+  }
+  40% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes consult-shine {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(340%);
+  }
+}
+
+.consult-dot {
+  display: block;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+  background-color: var(--accent-from);
+  animation: consult-dot 1.2s ease-in-out infinite;
+}
+
+.consult-dot:nth-child(2) {
+  animation-delay: 0.2s;
+}
+
+.consult-dot:nth-child(3) {
+  animation-delay: 0.4s;
+}
+
+.consult-shine {
+  display: block;
+  width: 30%;
+  height: 100%;
+  border-radius: 9999px;
+  background-image: linear-gradient(90deg, transparent, var(--primary-from), transparent);
+  animation: consult-shine 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .consult-dot,
+  .consult-shine {
+    animation: none;
+  }
+
+  /* Bez ruchu: pełne kropki i pasek częściowo wypełniony (stały znak oczekiwania). */
+  .consult-shine {
+    width: 40%;
+    background-image: none;
+    background-color: var(--primary-from);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

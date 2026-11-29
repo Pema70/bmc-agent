@@ -55,9 +55,9 @@ export function EvaluationCard({
 
   const evaluation = state.item.evaluation;
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-border p-3">
+    <div className="flex flex-col gap-2.5 rounded-2xl border border-border bg-surface p-3.5 shadow-md shadow-black/20">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="font-semibold">Ocena modelu</span>
+        <span className="font-display text-base font-bold">Ocena modelu</span>
         <span className="rounded-full border border-ai-border bg-ai-bg px-2 py-0.5 text-xs font-bold text-ai-fg">
           Ocena AI
         </span>

@@ -49,12 +49,14 @@ describe("AgentChat: tool-consult_block_agents", () => {
     const html = render([assistantWith({ type: "tool-consult_block_agents", toolCallId: "c1", state: "input-streaming", input: { zadania: [] } })]);
 
     expect(html).toContain("Wybieram agentów…");
+    expect(html).not.toContain("To może potrwać");
   });
 
   it("wywołanie kompletne, agenci pracują: „Konsultuję agentów: 2 bloki…” z odmianą", () => {
     const html = render([assistantWith({ type: "tool-consult_block_agents", toolCallId: "c1", state: "input-available", input: input2 })]);
 
     expect(html).toContain("Konsultuję agentów: 2 bloki…");
+    expect(html).toContain("Agenci pracują równolegle. To może potrwać do ok. minuty.");
     expect(html).not.toContain("karta");
   });
 

@@ -12,6 +12,9 @@ export function blocksLabel(count: number): string {
 
 export const CONSULT_CHOOSING_LABEL = "Wybieram agentów…";
 
+/** Stała informacja pod wskaźnikiem, gdy agenci pracują (przy gemini-3.8-flash trwa to 30 do 70 s). */
+export const CONSULT_WAIT_HINT = "Agenci pracują równolegle. To może potrwać do ok. minuty.";
+
 /** Tekst wskaźnika postępu, gdy wywołanie `consult_block_agents` jest kompletne, a agenci pracują. */
 export function consultProgressLabel(blockCount: number): string {
   return `Konsultuję agentów: ${blockCount} ${blocksLabel(blockCount)}…`;
