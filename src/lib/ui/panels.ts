@@ -71,6 +71,17 @@ export function parseStripParam(value: string | string[] | undefined): boolean {
   return value === "1";
 }
 
+export type ChatEvent = "panel-opened" | "toggle";
+
+/**
+ * Czy czat ma być rozwinięty po zdarzeniu: otwarcie dowolnego panelu z paska (albo przyciskiem w stronie) zwija czat, a jawne
+ * przełączenie („Czat z agentem” na pasku, „Rozwiń/Zwiń czat”) odwraca bieżący stan. Zamknięcie panelu nie rozwija czatu.
+ * Czat jest przy tym zawsze zamontowany (tylko ukryty), więc trwająca odpowiedź agenta nie jest przerywana.
+ */
+export function nextChatOpen(current: boolean, event: ChatEvent): boolean {
+  return event === "panel-opened" ? false : !current;
+}
+
 /** Nowy ciąg zapytania adresu z zachowaniem innych parametrów (np. `wariant`). Zwraca „” albo ciąg zaczynający się od „?”. */
 export function withUiParams(
   search: string,

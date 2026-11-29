@@ -5,6 +5,7 @@ import {
   TOOLBAR_LABELS,
   TOOLBAR_ORDER,
   availablePanels,
+  nextChatOpen,
   nextToolbarIndex,
   parseChatParam,
   parsePanelParam,
@@ -43,6 +44,23 @@ describe("parsePanelParam", () => {
     expect(parsePanelParam("OCENA", all)).toBeNull();
     expect(parsePanelParam("poprawki", availablePanels({ hasVariant: true, canEditCanvas: false }))).toBeNull();
     expect(parsePanelParam("ocena", ["zalaczniki"])).toBeNull();
+  });
+});
+
+describe("nextChatOpen", () => {
+  it("otwarcie panelu zwija czat niezależnie od stanu", () => {
+    expect(nextChatOpen(true, "panel-opened")).toBe(false);
+    expect(nextChatOpen(false, "panel-opened")).toBe(false);
+  });
+
+  it("„Czat z agentem” i „Rozwiń/Zwiń czat” przełączają stan: zwinięty się rozwija", () => {
+    expect(nextChatOpen(false, "toggle")).toBe(true);
+    expect(nextChatOpen(true, "toggle")).toBe(false);
+  });
+
+  it("adres: panel i czat=0 razem, a ?czat= zachowuje wybór po F5", () => {
+    expect(withUiParams("?wariant=v2", { panel: "ocena", chat: nextChatOpen(true, "panel-opened") })).toBe("?wariant=v2&panel=ocena&czat=0");
+    expect(withUiParams("?panel=ocena&czat=0", { chat: nextChatOpen(false, "toggle") })).toBe("?panel=ocena&czat=1");
   });
 });
 
