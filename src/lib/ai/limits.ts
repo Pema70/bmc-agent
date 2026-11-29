@@ -4,6 +4,14 @@ import { prisma } from "@/lib/db/client";
 const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 
+/**
+ * Wywołania agentów blokowych trybu multi (`multi_block_<blok>`) nie liczą się do limitu zapytań na godzinę: jedna tura
+ * zużywa ich kilka do dziewięciu. Liczą się natomiast do limitu tokenów na dobę. Pozostałe operacje (`chat`,
+ * `multi_orchestrator`, `evaluate_bmc` itd.) liczą się jak dotąd.
+ */
+export const MULTI_BLOCK_OPERATION_PREFIX = "multi_block_";
+const COUNTED_AS_REQUEST = { not: { startsWith: MULTI_BLOCK_OPERATION_PREFIX } };
+
 export type LimitCheck =
   | { ok: true }
   | { ok: false; error: "REQUESTS" | "TOKENS"; retryAfterSec: number; message: string };
@@ -21,13 +29,13 @@ export async function checkUserLimits(
   const dayAgo = new Date(now.getTime() - DAY_MS);
 
   const [requests, tokens, oldestInHour, oldestInDay] = await Promise.all([
-    prisma.llmCallLog.count({ where: { userId, createdAt: { gte: hourAgo } } }),
+    prisma.llmCallLog.count({ where: { userId, createdAt: { gte: hourAgo }, operation: COUNTED_AS_REQUEST } }),
     prisma.llmCallLog.aggregate({
       where: { userId, createdAt: { gte: dayAgo } },
       _sum: { inputTokens: true, outputTokens: true },
     }),
     prisma.llmCallLog.findFirst({
-      where: { userId, createdAt: { gte: hourAgo } },
+      where: { userId, createdAt: { gte: hourAgo }, operation: COUNTED_AS_REQUEST },
       orderBy: { createdAt: "asc" },
       select: { createdAt: true },
     }),

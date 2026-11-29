@@ -43,10 +43,19 @@ function emptyResult(blockKey: BlockKey, reason: string): BlockAgentResult {
   return { blockKey, propozycje: [], odrzucone: [reason], pytanie: null };
 }
 
+/** Propozycja po wstępnych sprawdzeniach, gotowa do zapisu w bazie. */
+type Candidate = { change: ProposeBlockChangeInput; source: ProposalSource | undefined };
+
+type BlockWork = { result: BlockAgentResult; candidates: Candidate[] };
+
 /**
  * Wykonanie narzędzia `consult_block_agents` (kod, nie model): agenci blokowi równolegle (limit współbieżności),
- * potem zapis propozycji sekwencyjnie w kolejności `BLOCK_KEYS`. Narzędzie tylko PROPONUJE: tworzy `Proposal` (PENDING),
- * stan BMC się nie zmienia. Awaria agenta trafia do `odrzucone` tego bloku i nie przerywa pozostałych.
+ * potem zapis propozycji sekwencyjnie. Narzędzie tylko PROPONUJE: tworzy `Proposal` (PENDING), stan BMC się nie zmienia.
+ * Awaria agenta trafia do `odrzucone` tego bloku i nie przerywa pozostałych.
+ *
+ * Zapis idzie rundami: najpierw pierwsza propozycja każdego bloku (w kolejności `BLOCK_KEYS`), potem druga każdego bloku
+ * itd. Przy limicie oczekujących (`maxPending`) kolejność „blok po bloku” odbierałaby wszystko ostatnim blokom; rundy
+ * dzielą pozostałe miejsca po równo (z wyjątkiem co najwyżej jednej propozycji różnicy między blokami).
  */
 export async function consultBlockAgents(
   ctx: ConsultBlockAgentsContext,
@@ -72,34 +81,53 @@ export async function consultBlockAgents(
   });
 
   const runByBlock = new Map<BlockKey, BlockAgentRun>(tasks.map((task, index) => [task.blockKey, runs[index]]));
+  const blocks = BLOCK_KEYS.filter((blockKey) => runByBlock.has(blockKey));
 
-  // Zapis w kolejności BLOCK_KEYS po zakończeniu wszystkich wywołań modeli: deterministyczna kolejność i brak wyścigu o maxPending.
-  const wyniki: BlockAgentResult[] = [];
-  for (const blockKey of BLOCK_KEYS) {
+  // Odpowiedź przerwanej tury nie jest zapisywana, więc propozycje nie miałyby karty w czacie: po przerwaniu w trakcie
+  // konsultacji nie zapisujemy żadnych (także od agentów ukończonych przed przerwaniem), a każdy blok dostaje „Przerwano.”.
+  if (ctx.abortSignal?.aborted) {
+    return { wyniki: blocks.map((blockKey) => emptyResult(blockKey, ABORTED_MESSAGE)) };
+  }
+
+  const work = new Map<BlockKey, BlockWork>();
+  for (const blockKey of blocks) {
     const run = runByBlock.get(blockKey);
     if (!run) continue;
-    // Odpowiedź przerwanej tury nie jest zapisywana, więc propozycje nie miałyby karty w czacie: po przerwaniu nie zapisujemy
-    // żadnych (także od agentów ukończonych przed przerwaniem), a każdy blok dostaje „Przerwano.”.
-    if (ctx.abortSignal?.aborted) {
-      wyniki.push(emptyResult(blockKey, ABORTED_MESSAGE));
-      continue;
-    }
-    if (!run.ok) {
-      wyniki.push(emptyResult(blockKey, run.message));
-      continue;
-    }
-    wyniki.push(await saveBlockProposals(ctx, blockKey, run.output));
+    work.set(
+      blockKey,
+      run.ok ? prepareBlock(ctx, blockKey, run.output) : { result: emptyResult(blockKey, run.message), candidates: [] },
+    );
   }
-  return { wyniki };
+
+  // Zapis w rundach po zakończeniu wszystkich wywołań modeli: deterministyczna kolejność i brak wyścigu o maxPending.
+  for (let round = 0; ; round += 1) {
+    let anyCandidate = false;
+    for (const blockKey of blocks) {
+      const entry = work.get(blockKey);
+      const candidate = entry?.candidates[round];
+      if (!entry || !candidate) continue;
+      anyCandidate = true;
+      // Przerwanie w trakcie zapisu: zapisanych rekordów nie cofamy, reszta propozycji nie jest zapisywana.
+      if (ctx.abortSignal?.aborted) {
+        entry.result.odrzucone.push(ABORTED_MESSAGE);
+        continue;
+      }
+      await saveCandidate(ctx, candidate, entry.result);
+    }
+    if (!anyCandidate) break;
+  }
+
+  return { wyniki: blocks.flatMap((blockKey) => work.get(blockKey)?.result ?? []) };
 }
 
-async function saveBlockProposals(
+/** Wstępne sprawdzenia propozycji agenta (bez zapisu): limit na agenta, własny blok, schemat, załączniki, `checkProposable`. */
+function prepareBlock(
   ctx: ConsultBlockAgentsContext,
   blockKey: BlockKey,
   output: Extract<BlockAgentRun, { ok: true }>["output"],
-): Promise<BlockAgentResult> {
-  const propozycje: BlockAgentResult["propozycje"] = [];
+): BlockWork {
   const odrzucone: string[] = [];
+  const candidates: Candidate[] = [];
 
   for (const [index, raw] of output.propozycje.entries()) {
     if (index >= ctx.limits.maxProposalsPerAgent) {
@@ -127,45 +155,48 @@ async function saveBlockProposals(
       continue;
     }
     const source: ProposalSource | undefined = change.sourceKind === "model_knowledge" ? { kind: "MODEL_KNOWLEDGE" } : undefined;
-
-    try {
-      const created = await createProposal(
-        {
-          projectId: ctx.projectId,
-          variantId: ctx.variantId,
-          createdById: ctx.userId,
-          baseVersion: ctx.version,
-          change,
-          ...(source ? { source } : {}),
-        },
-        ctx.maxPending,
-      );
-      if (created.ok) {
-        propozycje.push(toProposalView(created.proposal));
-        continue;
-      }
-      switch (created.error) {
-        case "LIMIT":
-          odrzucone.push(`Czeka już ${ctx.maxPending} propozycji. Użytkownik musi je najpierw rozpatrzyć.`);
-          break;
-        case "DUPLICATE_PENDING":
-          odrzucone.push("Taka propozycja już czeka na decyzję użytkownika.");
-          break;
-        case "NOT_FOUND":
-        case "ATTACHMENT_NOT_FOUND":
-          odrzucone.push("Nie udało się zapisać propozycji.");
-          break;
-      }
-    } catch (error) {
-      console.error("[multi] Nie udało się zapisać propozycji:", error instanceof Error ? error.message : "nieznany błąd");
-      odrzucone.push("Nie udało się zapisać propozycji.");
-    }
+    candidates.push({ change, source });
   }
 
-  return { blockKey, propozycje, odrzucone, pytanie: output.pytanie ?? null };
+  return { result: { blockKey, propozycje: [], odrzucone, pytanie: output.pytanie ?? null }, candidates };
 }
 
-/** Narzędzie dla orkiestratora (rejestrowane w kroku 11-3). `abortSignal` z wywołania narzędzia ma pierwszeństwo przed tym z kontekstu. */
+async function saveCandidate(ctx: ConsultBlockAgentsContext, candidate: Candidate, result: BlockAgentResult): Promise<void> {
+  try {
+    const created = await createProposal(
+      {
+        projectId: ctx.projectId,
+        variantId: ctx.variantId,
+        createdById: ctx.userId,
+        baseVersion: ctx.version,
+        change: candidate.change,
+        ...(candidate.source ? { source: candidate.source } : {}),
+      },
+      ctx.maxPending,
+    );
+    if (created.ok) {
+      result.propozycje.push(toProposalView(created.proposal));
+      return;
+    }
+    switch (created.error) {
+      case "LIMIT":
+        result.odrzucone.push(`Czeka już ${ctx.maxPending} propozycji. Użytkownik musi je najpierw rozpatrzyć.`);
+        break;
+      case "DUPLICATE_PENDING":
+        result.odrzucone.push("Taka propozycja już czeka na decyzję użytkownika.");
+        break;
+      case "NOT_FOUND":
+      case "ATTACHMENT_NOT_FOUND":
+        result.odrzucone.push("Nie udało się zapisać propozycji.");
+        break;
+    }
+  } catch (error) {
+    console.error("[multi] Nie udało się zapisać propozycji:", error instanceof Error ? error.message : "nieznany błąd");
+    result.odrzucone.push("Nie udało się zapisać propozycji.");
+  }
+}
+
+/** Narzędzie dla orkiestratora. `abortSignal` z wywołania narzędzia ma pierwszeństwo przed tym z kontekstu. */
 export function createConsultBlockAgentsTool(ctx: ConsultBlockAgentsContext) {
   return tool({
     description:

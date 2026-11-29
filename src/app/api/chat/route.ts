@@ -2,7 +2,7 @@ import { createUIMessageStreamResponse } from "ai";
 import { z } from "zod";
 import { runAgentTurn } from "@/lib/ai/agent-entry";
 import { prepareChatTurn } from "@/lib/ai/chat-agent";
-import { loadAgentMode, loadAiLimits } from "@/lib/ai/config";
+import { loadAgentMode, loadAiLimits, loadMultiLimits } from "@/lib/ai/config";
 import { getProjectAccess } from "@/lib/auth/permissions";
 import { chatRequestSchema } from "@/lib/schemas/chat";
 
@@ -59,6 +59,9 @@ export async function POST(req: Request): Promise<Response> {
   let mode: ReturnType<typeof loadAgentMode>;
   try {
     mode = loadAgentMode();
+    if (mode === "multi") {
+      loadMultiLimits();
+    }
   } catch (error) {
     console.error("[chat] Błędna konfiguracja trybu agenta:", error instanceof Error ? error.message : "nieznany błąd");
     return jsonError(500, "CONFIG", "Agent jest źle skonfigurowany. Sprawdź konfigurację serwera.");

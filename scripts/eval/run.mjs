@@ -74,6 +74,9 @@ async function main() {
 
   // Tryb agenta sprawdzany raz, przed jakimkolwiek zapisem (zła wartość kończy skrypt błędem).
   const agentMode = config.loadAgentMode(process.env);
+  if (agentMode === "multi") {
+    config.loadMultiLimits(process.env);
+  }
 
   const deps = {
     db: createEvalDb(),

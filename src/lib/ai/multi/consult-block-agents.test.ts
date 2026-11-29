@@ -182,6 +182,51 @@ describe("consultBlockAgents", () => {
     ]);
   });
 
+  it("limit oczekujących rozdziela miejsca rundami: 9 agentów × 4 propozycje przy limicie 20, każdy blok ma co najmniej 2 zapisane", async () => {
+    const maxPending = 20;
+    let saved = 0;
+    mocks.createProposal.mockReset();
+    mocks.createProposal.mockImplementation(async (args: { change: Parameters<typeof okProposal>[0] }) => {
+      if (saved >= maxPending) return { ok: false, error: "LIMIT" };
+      saved += 1;
+      return okProposal(args.change, saved);
+    });
+    const model = modelFor((block) => ({
+      propozycje: [1, 2, 3, 4].map((n) => addFor(block, `Wpis ${n} ${block}`)),
+      pytanie: null,
+    }));
+
+    const result = await consultBlockAgents(makeCtx(model, { maxPending, maxParallel: 9 }), { zadania: BLOCK_KEYS.map(task) });
+
+    const counts = result.wyniki.map((r) => r.propozycje.length);
+    expect(result.wyniki.map((r) => r.blockKey)).toEqual([...BLOCK_KEYS]);
+    expect(Math.min(...counts)).toBeGreaterThanOrEqual(2);
+    expect(counts.reduce((a, b) => a + b, 0)).toBe(maxPending);
+    // 20 = 9 + 9 + 2: trzecią propozycję dostają dwa pierwsze bloki w kolejności BLOCK_KEYS, ostatni blok nie jest pokrzywdzony.
+    expect(counts).toEqual([3, 3, 2, 2, 2, 2, 2, 2, 2]);
+    expect(result.wyniki[8].blockKey).toBe("cost_structure");
+    expect(result.wyniki[8].propozycje).toHaveLength(2);
+    expect(result.wyniki[8].odrzucone).toEqual([
+      "Czeka już 20 propozycji. Użytkownik musi je najpierw rozpatrzyć.",
+      "Czeka już 20 propozycji. Użytkownik musi je najpierw rozpatrzyć.",
+    ]);
+  });
+
+  it("kolejność wywołań zapisu: rundy (1. propozycja każdego bloku, potem 2. itd.)", async () => {
+    const model = modelFor((block) => ({ propozycje: [addFor(block, "A"), addFor(block, "B")], pytanie: null }));
+
+    await consultBlockAgents(makeCtx(model, { maxParallel: 9 }), { zadania: [task("cost_structure"), task("channels"), task("key_resources")] });
+
+    expect(mocks.createProposal.mock.calls.map((call) => `${call[0].change.blockKey}:${call[0].change.after}`)).toEqual([
+      "channels:A",
+      "key_resources:A",
+      "cost_structure:A",
+      "channels:B",
+      "key_resources:B",
+      "cost_structure:B",
+    ]);
+  });
+
   it("limit propozycji na agenta z konfiguracji: nadmiarowe są odrzucone", async () => {
     const model = modelFor(() => ({ propozycje: [addFor("channels", "A"), addFor("channels", "B"), addFor("channels", "C")], pytanie: null }));
     const ctx = makeCtx(model, { limits: { maxOutputTokens: 2000, maxProposalsPerAgent: 2 } });

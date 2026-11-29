@@ -101,6 +101,12 @@ describe("prompt orkiestratora (orch-v1)", () => {
     expect(prompt).toContain("odpowiadasz sam na podstawie <bmc_state>, bez agentów i bez narzędzi");
   });
 
+  it("o wyniku konsultacji pisze „zaproponowałem”, nigdy „wprowadziłem”, „dodałem”, „zmieniłem”", () => {
+    expect(prompt).toContain("„zaproponowałem” lub „agenci zaproponowali”");
+    expect(prompt).toContain("nigdy „wprowadziłem”, „dodałem” ani „zmieniłem”");
+    expect(prompt).toContain("bo propozycje czekają na akceptację użytkownika");
+  });
+
   it("zawiera wytyczne dziewięciu bloków, zwykły tekst bez Markdown i zasadę danych", () => {
     for (const key of BLOCK_KEYS) expect(prompt).toContain(BLOCK_GUIDELINES[key]);
     expect(prompt).toContain("bez formatowania Markdown");

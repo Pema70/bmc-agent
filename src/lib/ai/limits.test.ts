@@ -8,7 +8,7 @@ const { count, aggregate, findFirst } = vi.hoisted(() => ({
 
 vi.mock("@/lib/db/client", () => ({ prisma: { llmCallLog: { count, aggregate, findFirst } } }));
 
-import { checkUserLimits } from "@/lib/ai/limits";
+import { MULTI_BLOCK_OPERATION_PREFIX, checkUserLimits } from "@/lib/ai/limits";
 
 const now = new Date("2026-11-10T12:00:00Z");
 const limits = {
@@ -38,7 +38,38 @@ describe("checkUserLimits", () => {
     usage(5, 100, 200);
 
     expect(await checkUserLimits("u1", now, limits)).toEqual({ ok: true });
-    expect(count).toHaveBeenCalledWith({ where: { userId: "u1", createdAt: { gte: new Date("2026-11-10T11:00:00Z") } } });
+    expect(count).toHaveBeenCalledWith({
+      where: {
+        userId: "u1",
+        createdAt: { gte: new Date("2026-11-10T11:00:00Z") },
+        operation: { not: { startsWith: "multi_block_" } },
+      },
+    });
+  });
+
+  it("do limitu zapytań nie liczą się tylko wiersze multi_block_*; tokeny na dobę liczą się ze wszystkich wierszy", async () => {
+    usage(30, 0, 0);
+    await checkUserLimits("u1", now, limits);
+
+    const hourFilter = { operation: { not: { startsWith: "multi_block_" } } };
+    expect(count).toHaveBeenCalledWith({ where: expect.objectContaining(hourFilter) });
+    // Najstarszy wiersz godziny (Retry-After) liczony tym samym filtrem co licznik, więc czas oczekiwania jest spójny.
+    const dayStart = new Date("2026-11-09T12:00:00Z").getTime();
+    const wheres = findFirst.mock.calls.map(([arg]) => arg.where);
+    expect(wheres.find((where) => where.createdAt.gte.getTime() !== dayStart)).toMatchObject(hourFilter);
+    // Okno dobowe i suma tokenów bez filtra operacji: agenci wchodzą do limitu tokenów.
+    expect(wheres.find((where) => where.createdAt.gte.getTime() === dayStart)).toEqual({ userId: "u1", createdAt: { gte: new Date(dayStart) } });
+    expect(aggregate).toHaveBeenCalledWith(expect.objectContaining({ where: { userId: "u1", createdAt: { gte: new Date(dayStart) } } }));
+  });
+
+  it("filtr wyklucza wyłącznie prefiks multi_block_: operacje single i orkiestratora liczą się jak dotąd", () => {
+    // Prisma `not: { startsWith }` odpowiada SQL `NOT LIKE 'multi_block_%'`; sprawdzamy semantykę na nazwach operacji.
+    const counted = (operation: string) => !operation.startsWith(MULTI_BLOCK_OPERATION_PREFIX);
+    for (const operation of ["chat", "multi_orchestrator", "evaluate_bmc", "analyze_impact", "generate_strategies", "judge_bmc"]) {
+      expect(counted(operation)).toBe(true);
+    }
+    expect(counted("multi_block_channels")).toBe(false);
+    expect(counted("multi_block_cost_structure")).toBe(false);
   });
 
   it("przepuszcza użytkownika bez historii (sumy null)", async () => {

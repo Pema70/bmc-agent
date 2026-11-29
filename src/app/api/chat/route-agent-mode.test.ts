@@ -41,6 +41,26 @@ describe("POST /api/chat: AGENT_MODE", () => {
     spy.mockRestore();
   });
 
+  it("multi ze złą konfiguracją trybu multi (MULTI_MAX_PARALLEL): 500 CONFIG, przed prepareChatTurn", async () => {
+    vi.stubEnv("AGENT_MODE", "multi");
+    vi.stubEnv("MULTI_MAX_PARALLEL", "0");
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(500);
+    expect(await response.json()).toMatchObject({ error: "CONFIG" });
+    expect(mocks.prepareChatTurn).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
+  it("single ignoruje zmienne trybu multi (nawet błędne)", async () => {
+    vi.stubEnv("AGENT_MODE", "single");
+    vi.stubEnv("MULTI_MAX_PARALLEL", "0");
+
+    expect((await POST(request())).status).toBe(200);
+  });
+
   it("domyślnie single trafia do dyspozytora", async () => {
     vi.stubEnv("AGENT_MODE", "");
 
