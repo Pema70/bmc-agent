@@ -2,6 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { ReasoningLevel } from "@/lib/ai/config";
 import { prisma } from "@/lib/db/client";
 import { MAIN_VARIANT_NAME } from "@/lib/db/variants";
+import type { EvalArchitecture } from "@/lib/eval/args";
 import type { CostReading } from "@/lib/eval/budget";
 import { EvalEndReason } from "@/lib/eval/cases";
 import { BmcState } from "@/lib/schemas/bmc";
@@ -11,6 +12,10 @@ import type { EvalDb, ExistingRun, NewRunData } from "@/lib/eval/run-eval";
  * Implementacja `EvalDb` na Prismie (skrypt ewaluacji, plan 10f). Niczego nie kasuje: projekty pomiarowe i wiersze
  * `EvalRun` zostają jako historia. Tokeny, czas i koszt nie są kopiowane do `EvalRun`: liczone z `LlmCallLog` po `projectId`.
  */
+function toDbArchitecture(architecture: EvalArchitecture): "SINGLE" | "MULTI" {
+  return architecture === "multi" ? "MULTI" : "SINGLE";
+}
+
 export function createEvalDb(client: typeof prisma = prisma): EvalDb {
   return {
     async findUserIdByEmail(email) {
@@ -18,12 +23,21 @@ export function createEvalDb(client: typeof prisma = prisma): EvalDb {
       return user?.id ?? null;
     },
 
-    async listRuns(seriesId): Promise<ExistingRun[]> {
+    async listRuns(seriesId, architecture): Promise<ExistingRun[]> {
       const rows = await client.evalRun.findMany({
-        where: { seriesId, architecture: "SINGLE" },
+        where: { seriesId, architecture: toDbArchitecture(architecture) },
         select: { id: true, caseId: true, model: true, repetition: true, attempt: true, status: true, projectId: true },
       });
       return rows;
+    },
+
+    async countRunsOfOtherArchitecture(seriesId, architecture) {
+      return client.evalRun.count({ where: { seriesId, architecture: { not: toDbArchitecture(architecture) } } });
+    },
+
+    async countAgentCalls(projectIds) {
+      if (projectIds.length === 0) return 0;
+      return client.llmCallLog.count({ where: { projectId: { in: [...projectIds] }, operation: { startsWith: "multi_block_" } } });
     },
 
     async stopStaleRuns(seriesId) {
@@ -62,7 +76,12 @@ export function createEvalDb(client: typeof prisma = prisma): EvalDb {
     async createRun(data: NewRunData) {
       const row = await client.evalRun.create({
         // Walidacja Zod: kolumna jest tekstem, więc poziom spoza listy nie trafi do bazy.
-        data: { ...data, reasoning: ReasoningLevel.nullish().parse(data.reasoning) ?? null, status: "RUNNING", architecture: "SINGLE" },
+        data: {
+          ...data,
+          reasoning: ReasoningLevel.nullish().parse(data.reasoning) ?? null,
+          status: "RUNNING",
+          architecture: toDbArchitecture(data.architecture),
+        },
         select: { id: true },
       });
       return { id: row.id };

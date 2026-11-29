@@ -33,6 +33,9 @@ class FakeDb implements EvalDb {
   readonly runs: NewRunData[] = [];
   readonly finished: { id: string; status: FinalRunStatus; errorCode: string | null; turnCount: number | null; endReason: string | null }[] = [];
   existing: ExistingRun[] = [];
+  otherArchitectureRuns = 0;
+  agentCalls = 0;
+  readonly listRunsArgs: unknown[][] = [];
   pending: string[] = [];
   costFn: () => CostReading = () => ({ totalUsd: 0, unknownCalls: 0 });
   stale = 0;
@@ -44,8 +47,15 @@ class FakeDb implements EvalDb {
   async findUserIdByEmail() {
     return this.userId;
   }
-  async listRuns() {
+  async listRuns(seriesId: string, architecture: string) {
+    this.listRunsArgs.push([seriesId, architecture]);
     return this.existing;
+  }
+  async countRunsOfOtherArchitecture() {
+    return this.otherArchitectureRuns;
+  }
+  async countAgentCalls() {
+    return this.agentCalls;
   }
   async stopStaleRuns() {
     this.writes.push("stopStaleRuns");
@@ -135,6 +145,7 @@ function config(overrides: Partial<EvalConfig> = {}): EvalConfig {
     pauseMs: 0,
     retryInvalid: false,
     execute: true,
+    architecture: "single",
     maxCostUsd: 1,
     maxTurns: 100,
     ...overrides,
@@ -156,6 +167,8 @@ describe("runEval: tryb na sucho", () => {
     const strict: EvalDb = {
       findUserIdByEmail: async () => "u1",
       listRuns: async () => [],
+      countRunsOfOtherArchitecture: async () => 0,
+      countAgentCalls: () => Promise.reject(new Error("odczyt w trybie na sucho")),
       stopStaleRuns: () => Promise.reject(new Error("zapis w trybie na sucho")),
       createProject: () => Promise.reject(new Error("zapis w trybie na sucho")),
       createRun: () => Promise.reject(new Error("zapis w trybie na sucho")),
@@ -359,6 +372,88 @@ describe("runEval: przypadek BUILD", () => {
     ]);
     expect(spies.sleep).toHaveBeenCalledWith(250);
     expect(spies.sleep).toHaveBeenCalledTimes(8);
+  });
+});
+
+describe("runEval: architektura (--architektura)", () => {
+  it("single (domyślnie): tryb single w runTurn, AGENT_MODE=single, EvalRun SINGLE, listRuns po architekturze, bez wypisu agentów", async () => {
+    const { deps, db, spies, logs } = makeDeps();
+    deps.env.AGENT_MODE = "multi";
+
+    await runEval(config(), deps);
+
+    expect(deps.env.AGENT_MODE).toBe("single");
+    expect(spies.runTurn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ mode: "single" }));
+    expect(db.runs[0].architecture).toBe("single");
+    expect(db.listRunsArgs[0]).toEqual(["T1", "single"]);
+    expect(logs.join("\n")).not.toContain("agentów blokowych");
+  });
+
+  it("multi: tryb multi w runTurn, AGENT_MODE=multi, EvalRun MULTI, wypis wywołań agentów na projekt i w podsumowaniu", async () => {
+    const db = new FakeDb();
+    db.agentCalls = 12;
+    const { deps, spies, logs } = makeDeps(db);
+
+    const summary = await runEval(config({ architecture: "multi" }), deps);
+
+    expect(deps.env.AGENT_MODE).toBe("multi");
+    expect(spies.runTurn).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ mode: "multi" }));
+    expect(db.runs[0].architecture).toBe("multi");
+    expect(db.listRunsArgs[0]).toEqual(["T1", "multi"]);
+    expect(summary.agentCalls).toBe(12);
+    const output = logs.join("\n");
+    expect(output).toContain("wywołań agentów blokowych w projekcie");
+    expect(output).toContain("w tym uruchomieniu: 12");
+  });
+
+  it("multi: zła konfiguracja MULTI_MAX_PARALLEL odmawia przed jakimkolwiek zapisem", async () => {
+    const { deps, db } = makeDeps();
+    deps.env.MULTI_MAX_PARALLEL = "99";
+
+    const summary = await runEval(config({ architecture: "multi" }), deps);
+
+    expect(summary.outcome).toBe("REFUSED");
+    expect(db.writes).toEqual([]);
+  });
+
+  it("--wykonaj odmawia (REFUSED), gdy seria ma już przebiegi innej architektury; nic nie jest zapisane", async () => {
+    const db = new FakeDb();
+    db.otherArchitectureRuns = 3;
+    const { deps, spies, logs } = makeDeps(db);
+
+    const summary = await runEval(config({ architecture: "multi" }), deps);
+
+    expect(summary.outcome).toBe("REFUSED");
+    expect(summary.message).toContain("3 przebiegów architektury single");
+    expect(summary.message).toContain("osobnego --serie");
+    expect(db.writes).toEqual([]);
+    expect(spies.prepareTurn).not.toHaveBeenCalled();
+    expect(logs.join("\n")).toContain("osobnego --serie");
+  });
+
+  it("tryb na sucho tylko ostrzega o przebiegach innej architektury i pokazuje architekturę oraz niezmierzony mnożnik", async () => {
+    const db = new FakeDb();
+    db.otherArchitectureRuns = 1;
+    const { deps, logs } = makeDeps(db);
+
+    const summary = await runEval(config({ execute: false, architecture: "multi" }), deps);
+
+    expect(summary.outcome).toBe("DRY_RUN");
+    expect(db.writes).toEqual([]);
+    const output = logs.join("\n");
+    expect(output).toContain("Architektura: multi");
+    expect(output).toContain("niezmierzony");
+    expect(output).toContain("OSTRZEŻENIE: Seria T1 ma już 1 przebiegów architektury single");
+  });
+
+  it("tryb na sucho: szacunek multi różni się od single", async () => {
+    const single = makeDeps();
+    const multi = makeDeps();
+    await runEval(config({ execute: false }), single.deps);
+    await runEval(config({ execute: false, architecture: "multi" }), multi.deps);
+
+    const total = (logs: string[]) => logs.find((l) => l.startsWith("Razem:")) ?? "";
+    expect(total(multi.logs)).not.toBe(total(single.logs));
   });
 });
 

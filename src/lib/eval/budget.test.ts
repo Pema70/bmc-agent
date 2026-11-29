@@ -34,6 +34,31 @@ describe("RunBudget (bezpieczniki bieżącego uruchomienia)", () => {
   });
 });
 
+describe("estimateRun: architektura multi (niezmierzony mnożnik)", () => {
+  it("koszt tur czatu ×3 i +3 wywołania agentów na turę; ocena i sędzia bez mnożnika; single bez zmian", () => {
+    const build = getCase("BUILD-02");
+    if (!build) throw new Error("brak przypadku");
+    const single = estimateRun(build, "gemini-3.5-flash-lite", { judge: false });
+    const explicitSingle = estimateRun(build, "gemini-3.5-flash-lite", { judge: false, architecture: "single" });
+    const multi = estimateRun(build, "gemini-3.5-flash-lite", { judge: false, architecture: "multi" });
+    expect(explicitSingle).toEqual(single);
+    expect(multi.turns).toBe(single.turns);
+    expect(multi.costUsd).toBeCloseTo((single.costUsd ?? 0) * ESTIMATE_ASSUMPTIONS.multiCostFactor, 8);
+    expect(multi.calls).toBe(Math.round(single.turns * (ESTIMATE_ASSUMPTIONS.callsPerChatTurn + ESTIMATE_ASSUMPTIONS.multiAgentCallsPerTurn)));
+
+    const judgeSingle = estimateRun(build, "gemini-3.5-flash-lite", { judge: true, judgeModel: "claude-haiku-5-5" });
+    const judgeMulti = estimateRun(build, "gemini-3.5-flash-lite", { judge: true, judgeModel: "claude-haiku-5-5", architecture: "multi" });
+    const judgeCost = (judgeSingle.costUsd ?? 0) - (single.costUsd ?? 0);
+    expect((judgeMulti.costUsd ?? 0) - (multi.costUsd ?? 0)).toBeCloseTo(judgeCost, 8);
+  });
+
+  it("nieznany model: koszt null także w multi", () => {
+    const build = getCase("BUILD-02");
+    if (!build) throw new Error("brak przypadku");
+    expect(estimateRun(build, "nieznany-model", { judge: false, architecture: "multi" }).costUsd).toBeNull();
+  });
+});
+
 describe("estimateRun", () => {
   it("BUILD: liczba tur z wiadomości, koszt z cennika modelu, sędzia dolicza 3 sądy", () => {
     const build = getCase("BUILD-02");

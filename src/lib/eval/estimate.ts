@@ -1,4 +1,5 @@
 import { MODEL_PRICING } from "@/lib/ai/models";
+import type { EvalArchitecture } from "@/lib/eval/args";
 import type { EvalCaseDefinition } from "@/lib/eval/cases";
 
 // Szacunek kosztu do trybu na sucho (plan 10f). NIEZMIERZONY: stałe z pomiaru 10e (tury czatu na gemini-3.5-flash-lite:
@@ -14,6 +15,10 @@ export const ESTIMATE_ASSUMPTIONS = {
   judgeInputTokens: 2_000,
   judgeOutputTokens: 800,
   judgeRuns: 3,
+  // Tryb multi (plan kroku 11, sekcja 5; NIEZMIERZONY, jedna wartość): koszt tur czatu ok. 3 razy większy (orkiestrator plus
+  // agenci blokowi), a na turę dochodzi ok. 3 wywołań agentów (k = 3 konsultowane bloki na zwykłej turze).
+  multiCostFactor: 3,
+  multiAgentCallsPerTurn: 3,
 } as const;
 
 export type RunEstimate = { turns: number; calls: number; costUsd: number | null };
@@ -31,7 +36,7 @@ function tokensCost(key: string, inputTokens: number, outputTokens: number): num
 export function estimateRun(
   definition: EvalCaseDefinition,
   model: string,
-  options: { judge: boolean; judgeModel?: string; /** Kontynuacje BUILD wliczone do szacunku (0 = najkrótszy, `BUILD_MAX_CONTINUATIONS` = najdłuższy przebieg). */ continuations?: number },
+  options: { judge: boolean; judgeModel?: string; /** Domyślnie `single`; `multi` mnoży tylko część tur czatu (nie ocenę, wpływ ani sędziego). */ architecture?: EvalArchitecture; /** Kontynuacje BUILD wliczone do szacunku (0 = najkrótszy, `BUILD_MAX_CONTINUATIONS` = najdłuższy przebieg). */ continuations?: number },
 ): RunEstimate {
   const a = ESTIMATE_ASSUMPTIONS;
   const chatKey = `google/${model}`;
@@ -48,8 +53,10 @@ export function estimateRun(
   } else if (definition.kind === "CHAT") {
     turns = definition.turns.filter((t) => t.type === "message").length;
   }
-  calls += Math.round(turns * a.callsPerChatTurn);
-  add(tokensCost(chatKey, turns * a.chatTurnInputTokens, turns * a.chatTurnOutputTokens));
+  const multi = options.architecture === "multi";
+  calls += Math.round(turns * (a.callsPerChatTurn + (multi ? a.multiAgentCallsPerTurn : 0)));
+  const chatCost = tokensCost(chatKey, turns * a.chatTurnInputTokens, turns * a.chatTurnOutputTokens);
+  add(chatCost === null || !multi ? chatCost : chatCost * a.multiCostFactor);
 
   if (definition.kind === "EVAL" || definition.id === "CHAT-S3") {
     calls += 1;

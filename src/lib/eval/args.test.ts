@@ -54,6 +54,18 @@ describe("parseEvalArgs", () => {
     expect(unknownFlag.ok).toBe(false);
   });
 
+  it("--architektura: single (domyślnie) albo multi, reszta odrzucona; AGENT_MODE z env nie ma wpływu", () => {
+    const base = ["--serie", "S1", "--przypadki", "BUILD-01", "--modele", "gemini-3.5-flash-lite"];
+    expect(parse(base)).toMatchObject({ ok: true, config: { architecture: "single" } });
+    expect(parse([...base, "--architektura", "single"])).toMatchObject({ ok: true, config: { architecture: "single" } });
+    expect(parse([...base, "--architektura", "multi"])).toMatchObject({ ok: true, config: { architecture: "multi" } });
+    expect(parse(base, { AGENT_MODE: "multi" })).toMatchObject({ ok: true, config: { architecture: "single" } });
+    const bad = parse([...base, "--architektura", "wielu"]);
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.errors.join(" ")).toContain("--architektura");
+    expect(parse([...base, "--architektura"]).ok).toBe(false);
+  });
+
   it("--reasoning: poprawne poziomy, provider-default to brak ustawienia, reszta odrzucona; domyślnie brak", () => {
     const base = ["--serie", "S1", "--przypadki", "BUILD-01", "--modele", "gemini-3.8-flash"];
     expect(parse(base)).toMatchObject({ ok: true, config: { reasoning: undefined } });
