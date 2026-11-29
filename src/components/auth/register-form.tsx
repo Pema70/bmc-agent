@@ -6,6 +6,7 @@ import { signIn } from "next-auth/react";
 import { useState, useTransition, type FormEvent } from "react";
 import { registerAction, type RegisterFormState } from "@/app/rejestracja/actions";
 import { FormField } from "@/components/auth/form-field";
+import { Button } from "@/components/ui/button";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/schemas/auth";
 
 type FailedState = Extract<RegisterFormState, { ok: false }>;
@@ -62,22 +63,18 @@ export function RegisterForm() {
       />
 
       {state?.message ? (
-        <p role="alert" className="text-sm text-danger">
+        <p role="alert" className="rounded-xl border border-high-border bg-high-bg px-3 py-2 text-sm text-high-fg">
           {state.message}
         </p>
       ) : null}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="rounded-lg bg-cta px-4 py-2 font-bold disabled:opacity-60"
-      >
+      <Button type="submit" disabled={pending} className="min-h-11">
         {pending ? "Tworzenie konta…" : "Załóż konto"}
-      </button>
+      </Button>
 
       <p className="text-sm text-muted">
         Masz już konto?{" "}
-        <Link href="/logowanie" className="font-medium underline">
+        <Link href="/logowanie" className="font-bold underline">
           Zaloguj się
         </Link>
       </p>

@@ -52,7 +52,16 @@ describe("ProjectShell: pasek narzędzi", () => {
     expect(html).toContain("sticky top-0");
     expect(html).toContain("bg-glassy");
     expect(html).toContain('role="toolbar"');
-    const labels = ["Czat", "Ocena", "Wpływ", "Warianty i strategie", "Porównanie", "Cykl poprawek", "Załączniki", "Eksport i raport"];
+    const labels = [
+      "Czat z agentem",
+      "Ocena modelu",
+      "Analiza wpływu zmian",
+      "Warianty i strategie",
+      "Porównanie wariantów",
+      "Cykl poprawek",
+      "Załączniki projektu",
+      "Eksport i raport",
+    ];
     let position = -1;
     for (const label of labels) {
       const next = html.indexOf(`>${label}`, position + 1);
@@ -179,6 +188,38 @@ describe("ProjectShell: panele i czat są zamontowane, nieaktywne ukryte (nie od
 
     expect(html).not.toContain("<b>x</b>");
     expect(html).toContain("&lt;b&gt;x&lt;/b&gt;");
+  });
+});
+
+describe("czat przy otwieraniu paneli", () => {
+  const shell = read("src/components/project/project-shell.tsx");
+
+  it("zwinięty czat jest nadal w drzewie (hidden), razem z rozmową; rozwinięty bez hidden", () => {
+    const collapsed = markup({ initialChatOpen: false, initialPanel: "ocena" });
+    const expanded = markup({ initialChatOpen: true });
+
+    expect(collapsed).toContain("Rozmowa z agentem");
+    expect(collapsed).toMatch(/<div id="chat-body" hidden="">/);
+    expect(collapsed).toContain("Rozwiń czat");
+    expect(expanded).toMatch(/<div id="chat-body">/);
+    expect(expanded).toContain("Zwiń czat");
+  });
+
+  it("otwarcie panelu zwija czat i zapisuje ?czat=0; zamknięcie panelu czatu nie rozwija", () => {
+    const open = shell.slice(shell.indexOf("const openPanel = useCallback"), shell.indexOf("function toggleChat"));
+
+    expect(open).toContain('setChatChoice(nextChatOpen(true, "panel-opened"))');
+    expect(open).toContain("syncUrl({ panel: id, chat: false })");
+    expect(open).toContain("syncUrl({ panel: null })");
+    expect(open.match(/setChatChoice/g)).toHaveLength(1);
+  });
+
+  it("przycisk „Czat z agentem” i „Rozwiń czat” używają jednego przełącznika, a czat nie jest montowany warunkowo", () => {
+    expect(shell).toContain('nextChatOpen(chatOpen, "toggle")');
+    expect(shell).toContain("onClick={toggleChat}");
+    expect(shell).toContain("hidden={!chatOpen}");
+    expect(shell).not.toMatch(/chatOpen\s*&&/);
+    expect(shell).not.toMatch(/chatOpen\s*\?\s*</);
   });
 });
 

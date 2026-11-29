@@ -5,6 +5,7 @@ import {
   TOOLBAR_LABELS,
   TOOLBAR_ORDER,
   availablePanels,
+  nextChatOpen,
   nextToolbarIndex,
   parseChatParam,
   parsePanelParam,
@@ -43,6 +44,23 @@ describe("parsePanelParam", () => {
     expect(parsePanelParam("OCENA", all)).toBeNull();
     expect(parsePanelParam("poprawki", availablePanels({ hasVariant: true, canEditCanvas: false }))).toBeNull();
     expect(parsePanelParam("ocena", ["zalaczniki"])).toBeNull();
+  });
+});
+
+describe("nextChatOpen", () => {
+  it("otwarcie panelu zwija czat niezależnie od stanu", () => {
+    expect(nextChatOpen(true, "panel-opened")).toBe(false);
+    expect(nextChatOpen(false, "panel-opened")).toBe(false);
+  });
+
+  it("„Czat z agentem” i „Rozwiń/Zwiń czat” przełączają stan: zwinięty się rozwija", () => {
+    expect(nextChatOpen(false, "toggle")).toBe(true);
+    expect(nextChatOpen(true, "toggle")).toBe(false);
+  });
+
+  it("adres: panel i czat=0 razem, a ?czat= zachowuje wybór po F5", () => {
+    expect(withUiParams("?wariant=v2", { panel: "ocena", chat: nextChatOpen(true, "panel-opened") })).toBe("?wariant=v2&panel=ocena&czat=0");
+    expect(withUiParams("?panel=ocena&czat=0", { chat: nextChatOpen(false, "toggle") })).toBe("?panel=ocena&czat=1");
   });
 });
 
@@ -107,7 +125,7 @@ const baseInput: ToolbarBadgeInput = {
 };
 
 describe("toolbarBadges", () => {
-  it("stan spokojny: tylko liczniki wariantów i załączników", () => {
+  it("stan spokojny: tylko licznik załączników (przycisk „Warianty i strategie” bez licznika)", () => {
     const badges = toolbarBadges(baseInput);
 
     expect(badges.czat).toBeNull();
@@ -116,7 +134,7 @@ describe("toolbarBadges", () => {
     expect(badges.eksport).toBeNull();
     expect(badges.poprawki).toBeNull();
     expect(badges.porownanie).toBeNull();
-    expect(badges.warianty).toMatchObject({ text: "3" });
+    expect(badges.warianty).toBeNull();
     expect(badges.zalaczniki).toMatchObject({ text: "3/10", description: "3 z 10 załączników" });
   });
 
@@ -197,13 +215,13 @@ describe("etykiety", () => {
       expect(PANEL_TITLES[id]).toBeTruthy();
     }
     expect(TOOLBAR_ORDER.map((id) => TOOLBAR_LABELS[id])).toEqual([
-      "Czat",
-      "Ocena",
-      "Wpływ",
+      "Czat z agentem",
+      "Ocena modelu",
+      "Analiza wpływu zmian",
       "Warianty i strategie",
-      "Porównanie",
+      "Porównanie wariantów",
       "Cykl poprawek",
-      "Załączniki",
+      "Załączniki projektu",
       "Eksport i raport",
     ]);
   });

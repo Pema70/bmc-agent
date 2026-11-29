@@ -13,6 +13,7 @@ import {
   PANEL_IDS,
   PANEL_TITLES,
   TOOLBAR_LABELS,
+  nextChatOpen,
   nextToolbarIndex,
   toolbarBadges,
   withUiParams,
@@ -116,7 +117,13 @@ export function ProjectShell({
 
   const openPanel = useCallback((id: PanelId | null, fromUser: boolean) => {
     setPanel(id);
-    syncUrl({ panel: id });
+    if (id) {
+      // Otwarcie panelu zwija czat (czat zostaje zamontowany, tylko ukryty; rozmowa i strumień trwają). Adres: ?panel= i ?czat=0.
+      setChatChoice(nextChatOpen(true, "panel-opened"));
+      syncUrl({ panel: id, chat: false });
+    } else {
+      syncUrl({ panel: null });
+    }
     if (id && fromUser) {
       // Po otwarciu z paska: fokus na nagłówek panelu i przewinięcie do widoku (nie po wczytaniu z adresu).
       window.requestAnimationFrame(() => {
@@ -134,7 +141,7 @@ export function ProjectShell({
   }
 
   function toggleChat() {
-    const next = !chatOpen;
+    const next = nextChatOpen(chatOpen, "toggle");
     setChatChoice(next);
     syncUrl({ chat: next });
   }

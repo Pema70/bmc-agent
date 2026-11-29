@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ComparisonPanel } from "@/components/comparison/comparison-panel";
 import { StateComparisonView, type ComparedColumn } from "@/components/comparison/state-comparison";
+import { buttonClass } from "@/components/ui/button";
 import { hasRole, requireProjectRole } from "@/lib/auth/permissions";
 import { compareStates } from "@/lib/bmc/compare";
 import { filterHistoryBySet, parseCompareParams } from "@/lib/comparison/presentation";
@@ -64,12 +65,12 @@ export default async function ComparisonPage({
   const history = filterHistoryBySet(await listVariantComparisons(access.projectId, HISTORY_SHOWN), parsed.ids);
 
   return (
-    <main className="mx-auto flex w-full max-w-[96rem] flex-1 flex-col gap-10 px-6 py-16">
+    <main className="mx-auto flex w-full max-w-[120rem] flex-1 flex-col gap-8 px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
       <header className="flex flex-col gap-2">
-        <Link href={`/projekty/${access.projectId}`} className="text-sm text-muted hover:underline">
+        <Link href={`/projekty/${access.projectId}`} className={`${buttonClass("secondary", "sm")} min-h-11 w-fit sm:min-h-9`}>
           ← Wróć do projektu
         </Link>
-        <h1 className="text-2xl font-semibold tracking-tight break-words">Porównanie wariantów</h1>
+        <h1 className="text-gradient-title w-fit max-w-full pb-1 text-3xl leading-tight font-bold break-words sm:text-5xl">Porównanie wariantów</h1>
         <p className="text-sm text-muted break-words">Projekt: {project.name}</p>
         <p className="text-sm text-muted">
           Porównanie dotyczy zapisanych stanów wariantów; niezapisane zmiany w edytorze nie są uwzględniane.
@@ -77,7 +78,7 @@ export default async function ComparisonPage({
       </header>
 
       <section className="flex flex-col gap-4" aria-labelledby="diff-heading">
-        <h2 id="diff-heading" className="text-lg font-semibold">
+        <h2 id="diff-heading" className="text-xl font-bold">
           Różnice we wpisach
         </h2>
         <p className="text-sm text-muted">

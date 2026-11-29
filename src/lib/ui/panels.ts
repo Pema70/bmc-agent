@@ -12,13 +12,13 @@ export const TOOLBAR_ORDER: readonly ToolbarItemId[] = ["czat", ...PANEL_IDS];
 
 /** Teksty przycisków paska. */
 export const TOOLBAR_LABELS: Record<ToolbarItemId, string> = {
-  czat: "Czat",
-  ocena: "Ocena",
-  wplyw: "Wpływ",
+  czat: "Czat z agentem",
+  ocena: "Ocena modelu",
+  wplyw: "Analiza wpływu zmian",
   warianty: "Warianty i strategie",
-  porownanie: "Porównanie",
+  porownanie: "Porównanie wariantów",
   poprawki: "Cykl poprawek",
-  zalaczniki: "Załączniki",
+  zalaczniki: "Załączniki projektu",
   eksport: "Eksport i raport",
 };
 
@@ -69,6 +69,17 @@ export function parseChatParam(value: string | string[] | undefined): boolean | 
 /** `?pasek=1`: pasek wariantów nad płótnem jest rozwinięty (po zmianie wariantu zostaje otwarty). Inne wartości to brak. */
 export function parseStripParam(value: string | string[] | undefined): boolean {
   return value === "1";
+}
+
+export type ChatEvent = "panel-opened" | "toggle";
+
+/**
+ * Czy czat ma być rozwinięty po zdarzeniu: otwarcie dowolnego panelu z paska (albo przyciskiem w stronie) zwija czat, a jawne
+ * przełączenie („Czat z agentem” na pasku, „Rozwiń/Zwiń czat”) odwraca bieżący stan. Zamknięcie panelu nie rozwija czatu.
+ * Czat jest przy tym zawsze zamontowany (tylko ukryty), więc trwająca odpowiedź agenta nie jest przerywana.
+ */
+export function nextChatOpen(current: boolean, event: ChatEvent): boolean {
+  return event === "panel-opened" ? false : !current;
 }
 
 /** Nowy ciąg zapytania adresu z zachowaniem innych parametrów (np. `wariant`). Zwraca „” albo ciąg zaczynający się od „?”. */
@@ -149,7 +160,8 @@ export function toolbarBadges(input: ToolbarBadgeInput): Record<ToolbarItemId, T
     czat: input.pendingProposals > 0 ? { text: String(input.pendingProposals), description: pendingProposalsText(input.pendingProposals) } : null,
     ocena: evaluationBadge,
     wplyw: input.impactActive ? { text: "aktywna", description: "aktywna analiza wpływu, wyróżniona na płótnie" } : null,
-    warianty: input.variantCount > 0 ? { text: String(input.variantCount), description: `liczba wariantów: ${input.variantCount}` } : null,
+    // Bez licznika: przycisk „Warianty i strategie” ma zostać samym tekstem.
+    warianty: null,
     porownanie: null,
     poprawki:
       refinement.rounds > 0
