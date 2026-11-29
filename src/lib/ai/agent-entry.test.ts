@@ -1,70 +1,56 @@
 import { describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({
-  runChatTurn: vi.fn(),
-  saveChatMessage: vi.fn(),
-  logLlmCall: vi.fn(),
-}));
+const mocks = vi.hoisted(() => ({ runChatTurn: vi.fn(), runMultiTurn: vi.fn() }));
 
 vi.mock("@/lib/ai/chat-agent", () => ({ runChatTurn: mocks.runChatTurn }));
-vi.mock("@/lib/db/chat", () => ({ saveChatMessage: mocks.saveChatMessage }));
-vi.mock("@/lib/ai/log", () => ({ logLlmCall: mocks.logLlmCall }));
+vi.mock("@/lib/ai/multi/run-multi-turn", () => ({ runMultiTurn: mocks.runMultiTurn }));
 
-import { MULTI_UNAVAILABLE_CODE, MULTI_UNAVAILABLE_MESSAGE, runAgentTurn } from "@/lib/ai/agent-entry";
+import { runAgentTurn } from "@/lib/ai/agent-entry";
 import type { ChatTurn } from "@/lib/ai/chat-agent";
+import type { ChatUIMessage } from "@/lib/schemas/chat";
 
-const turn = { projectId: "p1", userId: "u1", assistantId: "a1" } as unknown as ChatTurn;
+const user = (text: string): ChatUIMessage => ({ id: "u", role: "user", parts: [{ type: "text", text }] });
+const consultMessage = {
+  id: "a1",
+  role: "assistant",
+  parts: [
+    { type: "tool-consult_block_agents", toolCallId: "c1", state: "output-available", input: { zadania: [{ blockKey: "channels", brief: "x" }] }, output: { wyniki: [] } },
+    { type: "text", text: "Zaproponowałem wpis." },
+  ],
+} as unknown as ChatUIMessage;
 
-async function readAll(stream: ReadableStream): Promise<unknown[]> {
-  const chunks: unknown[] = [];
-  const reader = stream.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) return chunks;
-    chunks.push(value);
-  }
-}
+const turnWith = (messages: ChatUIMessage[]) => ({ projectId: "p1", userId: "u1", assistantId: "a2", messages }) as unknown as ChatTurn;
+const result = () => ({ stream: new ReadableStream(), finished: Promise.resolve({ status: "completed" as const }) });
 
 describe("runAgentTurn", () => {
-  it("single: woła runChatTurn z sygnałem i zwraca jego wynik", async () => {
-    const result = { stream: new ReadableStream(), finished: Promise.resolve({ status: "completed" as const }) };
-    mocks.runChatTurn.mockResolvedValueOnce(result);
+  it("single: woła runChatTurn z sygnałem i zwraca jego wynik; historia bez części multi nie jest zmieniana", async () => {
+    const out = result();
+    mocks.runChatTurn.mockResolvedValueOnce(out);
+    const signal = new AbortController().signal;
+    const turn = turnWith([user("Cześć")]);
+
+    await expect(runAgentTurn(turn, { mode: "single", signal })).resolves.toBe(out);
+    expect(mocks.runChatTurn).toHaveBeenCalledWith(turn, { signal });
+    expect(mocks.runMultiTurn).not.toHaveBeenCalled();
+  });
+
+  it("multi: woła runMultiTurn, nie runChatTurn", async () => {
+    mocks.runChatTurn.mockClear();
+    const out = result();
+    mocks.runMultiTurn.mockResolvedValueOnce(out);
     const signal = new AbortController().signal;
 
-    await expect(runAgentTurn(turn, { mode: "single", signal })).resolves.toBe(result);
-    expect(mocks.runChatTurn).toHaveBeenCalledWith(turn, { signal });
-    expect(mocks.saveChatMessage).not.toHaveBeenCalled();
-  });
-
-  it("multi: zapisuje odpowiedź asystenta, streamuje komunikat, nie woła modelu ani logu", async () => {
-    mocks.runChatTurn.mockClear();
-    mocks.saveChatMessage.mockResolvedValueOnce(undefined);
-
-    const { stream, finished } = await runAgentTurn(turn, { mode: "multi" });
-    const chunks = await readAll(stream);
-
+    await expect(runAgentTurn(turnWith([user("Cześć")]), { mode: "multi", signal })).resolves.toBe(out);
+    expect(mocks.runMultiTurn).toHaveBeenCalledWith(expect.objectContaining({ projectId: "p1" }), { signal });
     expect(mocks.runChatTurn).not.toHaveBeenCalled();
-    expect(mocks.logLlmCall).not.toHaveBeenCalled();
-    expect(mocks.saveChatMessage).toHaveBeenCalledWith({
-      id: "a1",
-      projectId: "p1",
-      userId: null,
-      role: "assistant",
-      parts: [{ type: "text", text: MULTI_UNAVAILABLE_MESSAGE }],
-    });
-    expect(chunks).toContainEqual({ type: "text-delta", id: "a1", delta: MULTI_UNAVAILABLE_MESSAGE });
-    await expect(finished).resolves.toEqual({ status: "failed", errorCode: MULTI_UNAVAILABLE_CODE });
   });
 
-  it("multi: błąd zapisu nie przerywa strumienia, wynik to save_failed", async () => {
-    mocks.saveChatMessage.mockRejectedValueOnce(new Error("baza"));
-    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+  it("single: historia z częścią consult_block_agents trafia do modelu bez niej (tekst zostaje)", async () => {
+    mocks.runChatTurn.mockResolvedValueOnce(result());
 
-    const { stream, finished } = await runAgentTurn(turn, { mode: "multi" });
-    const chunks = await readAll(stream);
+    await runAgentTurn(turnWith([user("Sprzedaję kawę"), consultMessage, user("Dzięki")]), { mode: "single" });
 
-    expect(chunks).toContainEqual({ type: "text-delta", id: "a1", delta: MULTI_UNAVAILABLE_MESSAGE });
-    await expect(finished).resolves.toEqual({ status: "save_failed" });
-    spy.mockRestore();
+    const passed = mocks.runChatTurn.mock.calls.at(-1)?.[0] as ChatTurn;
+    expect(passed.messages.map((m) => m.parts.map((p) => p.type))).toEqual([["text"], ["text"], ["text"]]);
   });
 });

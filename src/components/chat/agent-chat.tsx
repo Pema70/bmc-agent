@@ -3,13 +3,14 @@
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { useVariantWorkspace } from "@/components/bmc/variant-workspace";
 import { EvaluationCard } from "@/components/chat/evaluation-card";
 import { ImpactCard } from "@/components/chat/impact-card";
 import { ProposalCard } from "@/components/chat/proposal-card";
 import { CHAT_MESSAGE_MAX_CHARS, type ChatUIMessage } from "@/lib/schemas/chat";
 import type { ProposalView } from "@/lib/schemas/proposal";
+import { collectConsultProposals, consultIndicatorText } from "@/lib/ui/consult-progress";
 
 type AgentChatProps = {
   projectId: string;
@@ -87,6 +88,9 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
       for (const part of message.parts) {
         if (part.type === "tool-propose_block_change" && part.state === "output-available" && part.output.ok) {
           fresh.push(part.output.proposal);
+        }
+        if (part.type === "tool-consult_block_agents" && part.state === "output-available") {
+          fresh.push(...collectConsultProposals(part.output));
         }
       }
     }
@@ -319,6 +323,36 @@ export function AgentChat({ projectId, variantId, initialMessages }: AgentChatPr
                       return (
                         <p key={index} className="text-muted">
                           Analizuję wpływ zmiany…
+                        </p>
+                      );
+                  }
+                }
+                if (part.type === "tool-consult_block_agents") {
+                  switch (part.state) {
+                    case "output-available":
+                      // Propozycje agentów blokowych wyglądają i działają tak samo jak propozycje z propose_block_change.
+                      return (
+                        <Fragment key={index}>
+                          {collectConsultProposals(part.output).map((proposal) => (
+                            <ProposalCard
+                              key={proposal.id}
+                              proposal={proposal}
+                              status={workspace.proposals[proposal.id]?.status ?? (initialIds.has(message.id) ? undefined : "PENDING")}
+                            />
+                          ))}
+                        </Fragment>
+                      );
+                    case "output-error":
+                      return (
+                        <p key={index} className="text-danger">
+                          Konsultacja agentów nie powiodła się. Napisz, co chcesz zrobić dalej.
+                        </p>
+                      );
+                    default:
+                      // Wskaźnik postępu (region aria-live listy wiadomości); zastępują go karty po output-available.
+                      return (
+                        <p key={index} className="text-muted">
+                          {consultIndicatorText(part.state, part.input)}
                         </p>
                       );
                   }
